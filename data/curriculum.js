@@ -786,7 +786,7 @@ window.EXAM_DATA.weeks = [
         title: "Sun: Final Knowledge Test (All 3 Certs) & Exam-Day Checklist",
         detail: "Score >= 90% on 20-question randomized tests for each cert, check ID/room/proctor requirements, and rest well before exam day.",
         commands: "20-question Knowledge Tests (LFCS, CKA, CKS) + clear Mistake Log",
-        context: "On exam day: keep a clean desk, verify webcam/ID, use bookmarks inside the PSI secure browser only from allowed docs, and never skip running `kubectl config use-context`!",
+        context: "On exam day: keep a clean desk, verify webcam/ID, rely only on the PSI VM's allowed documentation sites (no personal notes, cheatsheets, or browser bookmarks!), and never skip running `kubectl config use-context`!",
         verify: "Ready to sit and pass LFCS, CKA, and CKS with confidence."
       }
     ]

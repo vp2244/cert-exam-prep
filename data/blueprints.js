@@ -12,8 +12,8 @@ window.EXAM_DATA.blueprints = [
     validity: "2 years",
     prereqs: "None (Recommended first certification — builds Linux speed needed for CKA & CKS node triage)",
     allowedResources: [
-      { label: "Built-in man pages & --help", url: "https://man7.org/linux/man-pages/", note: "Use man -k <keyword>, /search inside man, and <cmd> --help freely" },
-      { label: "Official LFCS Curriculum", url: "https://training.linuxfoundation.org/certification/linux-foundation-certified-sysadmin-lfcs/", note: "Official domains and exam policies" }
+      { label: "Local man pages & /usr/share/doc", url: "https://man7.org/linux/man-pages/", note: "NO external internet/browser docs allowed in LFCS — use local man, man -k, --help, and /usr/share/doc inside the terminal" },
+      { label: "Official LF Allowed Resources Policy", url: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed", note: "Check latest official LFCS rules before exam day" }
     ],
     domains: [
       {
@@ -174,11 +174,12 @@ window.EXAM_DATA.blueprints = [
     validity: "2 years",
     prereqs: "Active CKA certification is REQUIRED before sitting CKS. Strong Linux security & K8s control-plane mastery essential.",
     allowedResources: [
-      { label: "Kubernetes Official Docs", url: "https://kubernetes.io/docs/", note: "Allowed — bookmark Audit Policy, EncryptionConfiguration, Seccomp, AppArmor, PSA, ImagePolicyWebhook" },
-      { label: "Falco Official Docs", url: "https://falco.org/docs/", note: "Allowed in CKS for Falco rules, fields, and conditions" },
-      { label: "Trivy Official Docs", url: "https://trivy.dev/", note: "Allowed in CKS for vulnerability & SBOM scanning" },
-      { label: "AppArmor Wiki", url: "https://gitlab.com/apparmor/apparmor/-/wikis/Documentation", note: "Allowed in CKS for AppArmor profiles" },
-      { label: "Cilium / Istio Docs", url: "https://docs.cilium.io/", note: "Verify current allowed list in LF Candidate Handbook before exam" }
+      { label: "Kubernetes Official Docs & Cheat Sheet", url: "https://kubernetes.io/docs/reference/kubectl/quick-reference/", note: "Official kubectl Quick Reference / Cheat Sheet IS inside kubernetes.io/docs and allowed!" },
+      { label: "Kubernetes Blog", url: "https://kubernetes.io/blog/", note: "Permitted inside PSI VM browser" },
+      { label: "Falco Official Docs", url: "https://falco.org/docs/", note: "Allowed in CKS for Falco rules, macros, and fields" },
+      { label: "Cilium & Istio Official Docs", url: "https://docs.cilium.io/", note: "Both docs.cilium.io and istio.io/latest/docs are allowed in CKS" },
+      { label: "etcd, NGINX Ingress & bom Docs", url: "https://etcd.io/docs/", note: "etcd.io/docs, kubernetes-sigs.github.io/bom/cli-reference, and ingress-nginx docs are allowed" },
+      { label: "Official LF Allowed Resources Policy", url: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed", note: "Always verify the exact current list before exam day (no personal notes/cheatsheets/bookmarks)" }
     ],
     domains: [
       {
