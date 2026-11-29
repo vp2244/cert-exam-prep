@@ -1,341 +1,653 @@
- <!doctype html>
- <html lang="en">
-   <head>
-     <meta charset="UTF-8" />
-     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-     <title>CKA CKS LFCS 8-Week Progress Tracker</title>
-     <link rel="preconnect" href="https://fonts.googleapis.com" />
-     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
-     <link rel="stylesheet" href="./style.css" />
-   </head>
-   <body>
-     <div class="bg-shape shape-a"></div>
-     <div class="bg-shape shape-b"></div>
- 
-     <main class="container" x-data="studyTracker()" x-init="init()">
-       <header class="hero card reveal">
-         <p class="eyebrow">80-Hour Mission</p>
-         <h1>CKA + CKS + LFCS<br />Progress Console</h1>
-         <p class="subtitle">Built for your 8-week beginner plan: check tasks, run labs, test knowledge, and track weak areas.</p>
- 
-         <div class="hero-stats">
-           <div>
-             <span class="stat-label">Completion</span>
-             <span class="stat-value" x-text="overallCompletion + '%'">0%</span>
-           </div>
-           <div>
-             <span class="stat-label">Completed Tasks</span>
-             <span class="stat-value" x-text="completedCount">0</span>
-           </div>
-           <div>
-             <span class="stat-label">Total Tasks</span>
-             <span class="stat-value" x-text="totalTaskCount">0</span>
-           </div>
-           <div>
-             <span class="stat-label">Current Week</span>
-             <span class="stat-value" x-text="currentWeekLabel">Week 1</span>
-           </div>
-         </div>
-       </header>
- 
-       <section class="card reveal">
-         <div class="section-head">
-           <h2>Study Week Tracker</h2>
-           <div class="actions">
-             <button class="btn ghost" @click="expandAll()">Expand all</button>
-             <button class="btn ghost" @click="collapseAll()">Collapse all</button>
-             <button class="btn ghost" @click="exportProgress()">Export backup</button>
-             <button class="btn ghost" @click="$refs.importFile.click()">Import backup</button>
-             <input type="file" x-ref="importFile" accept="application/json" class="hidden-input" @change="importProgress($event)" />
-             <button class="btn danger" @click="resetProgress()">Reset progress</button>
-           </div>
-         </div>
- 
-         <template x-for="(week, wIndex) in weeks" :key="week.id">
-           <article class="week-block" :class="{open: week.open}">
-             <button class="week-header" @click="week.open = !week.open; saveState()">
-               <div>
-                 <h3 x-text="week.title"></h3>
-                 <p x-text="week.goal"></p>
-               </div>
-               <div class="week-meta">
-                 <span class="pill" x-text="weekCompletion(week) + '% complete'"></span>
-                 <span class="chevron" x-text="week.open ? '−' : '+'"></span>
-               </div>
-             </button>
- 
-             <div class="week-content" x-show="week.open" x-transition>
-               <ul class="task-list">
-                 <template x-for="task in week.tasks" :key="task.id">
-                   <li>
-                     <label>
-                       <input type="checkbox" :checked="isDone(task.id)" @change="toggleTask(task.id)" />
-                       <span>
-                         <strong x-text="task.title"></strong>
-                         <em x-text="task.detail"></em>
-                       </span>
-                     </label>
-                   </li>
-                 </template>
-               </ul>
-             </div>
-           </article>
-         </template>
-       </section>
- 
-       <section class="grid-two">
-         <article class="card reveal">
-           <div class="section-head">
-             <h2>Knowledge Test</h2>
-             <div class="actions">
-               <button class="btn" @click="startQuiz()" :disabled="quizActive">Start timed 10-question test</button>
-               <button class="btn ghost" @click="startWeakQuiz()" :disabled="quizActive || weakQuestionPool().length === 0">Test weak topics</button>
-             </div>
-           </div>
- 
-           <template x-if="!quizActive">
-             <div class="quiz-idle">
-               <p>Use this to rehearse Linux, Kubernetes, and Security commands under exam-style pressure. Tests are timed to build exam pacing.</p>
-               <p class="small">Last score: <strong x-text="quizStats.lastScoreText"></strong></p>
-               <p class="small">Best score: <strong x-text="quizStats.bestScoreText"></strong></p>
-             </div>
-           </template>
- 
-           <template x-if="quizActive">
-             <div class="quiz-active">
-               <p class="small quiz-status-row">
-                 <span>Question <span x-text="quizIndex + 1"></span> / <span x-text="activeQuiz.length"></span></span>
-                 <span class="timer" :class="{low: quizSecondsLeft <= 60}" x-text="formatTime(quizSecondsLeft)"></span>
-               </p>
-               <h3 x-text="currentQuestion().prompt"></h3>
-               <ul class="options">
-                 <template x-for="(opt, idx) in currentQuestion().options" :key="idx">
-                   <li>
-                     <button class="option-btn" @click="answerQuestion(idx)" :disabled="currentQuestion().answered">
-                       <span x-text="String.fromCharCode(65 + idx) + '. ' + opt"></span>
-                     </button>
-                   </li>
-                 </template>
-               </ul>
-               <div class="quiz-feedback" x-show="currentQuestion().answered">
-                 <p x-text="currentQuestion().isCorrect ? 'Correct.' : 'Not quite.'"></p>
-                 <p class="small" x-text="currentQuestion().explain"></p>
-                 <button class="btn" @click="nextQuestion()" x-text="quizIndex === activeQuiz.length - 1 ? 'Finish test' : 'Next question'"></button>
-               </div>
-             </div>
-           </template>
-         </article>
- 
-         <article class="card reveal">
-           <div class="section-head">
-             <h2>Guides and Free Training</h2>
-           </div>
-           <ul class="links">
-             <li><a href="https://kubernetes.io/docs/home/" target="_blank" rel="noopener noreferrer">Kubernetes Official Docs</a><span>Primary reference for CKA and CKS tasks</span></li>
-             <li><a href="https://killercoda.com/" target="_blank" rel="noopener noreferrer">Killercoda Free Labs</a><span>Hands-on Kubernetes and Linux scenarios</span></li>
-             <li><a href="https://training.linuxfoundation.org/resources/free-courses/" target="_blank" rel="noopener noreferrer">Linux Foundation Free Courses</a><span>Free foundational courses and intros</span></li>
-             <li><a href="https://github.com/kubernetes/community/blob/master/contributors/devel/sig-node/kubelet.md" target="_blank" rel="noopener noreferrer">Kubelet Deep Dive Notes</a><span>Useful for node troubleshooting contexts</span></li>
-             <li><a href="https://www.civo.com/academy" target="_blank" rel="noopener noreferrer">Civo Academy Free Kubernetes Content</a><span>Extra beginner-friendly walkthroughs</span></li>
-             <li><a href="https://www.digitalocean.com/community/tutorials" target="_blank" rel="noopener noreferrer">DigitalOcean Community Tutorials</a><span>Free Linux and container operations guides</span></li>
-           </ul>
-         </article>
-       </section>
- 
-       <section class="card reveal">
-         <div class="section-head">
-           <h2>Quick Study Guide</h2>
-         </div>
-         <ul class="task-list">
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>Linux disk triage sequence</strong>
-                 <em>Run: df -h /var, df -i /var, du -xhd1 /var | sort -h, find /var/log -xdev -type f -printf '%s %p\n' | sort -nr | head -10, systemctl --failed.</em>
-                 <a class="guide-link" href="https://www.digitalocean.com/community/tutorials/how-to-find-large-files-and-directories-in-linux" target="_blank" rel="noopener noreferrer">Read: Finding large files in Linux &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>systemd service recovery sequence</strong>
-                 <em>Run: systemctl --failed, systemctl status &lt;unit&gt; --no-pager -l, journalctl -u &lt;unit&gt; -n 50 --no-pager, systemctl restart &lt;unit&gt;, verify with systemctl status.</em>
-                 <a class="guide-link" href="https://www.digitalocean.com/community/tutorials/how-to-use-systemctl-to-manage-systemd-services-and-units" target="_blank" rel="noopener noreferrer">Read: Managing systemd services &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>Linux networking triage sequence</strong>
-                 <em>Run: ip addr, ip route, ss -tlnp, ping &lt;host&gt;, dig &lt;hostname&gt;, cat /etc/resolv.conf.</em>
-                 <a class="guide-link" href="https://www.digitalocean.com/community/tutorials/an-introduction-to-networking-terminology-interfaces-and-protocols" target="_blank" rel="noopener noreferrer">Read: Linux networking fundamentals &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>Kubernetes failed workload sequence</strong>
-                 <em>Run: kubectl get pods -A, kubectl describe pod, kubectl logs --previous, kubectl get events --sort-by=.lastTimestamp, kubectl get deploy,rs,po,svc -n &lt;ns&gt;.</em>
-                 <a class="guide-link" href="https://kubernetes.io/docs/tasks/debug/debug-application/" target="_blank" rel="noopener noreferrer">Read: Kubernetes debug application guide &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>Kubernetes Pending Pod sequence</strong>
-                 <em>Run: kubectl describe pod &lt;name&gt; | grep -A5 Events, check resource requests vs node capacity, check taints and tolerations, kubectl get nodes.</em>
-                 <a class="guide-link" href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" target="_blank" rel="noopener noreferrer">Read: Debugging Pods &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>Service endpoint triage sequence</strong>
-                 <em>Run: kubectl get endpoints &lt;svc&gt;, compare svc selector vs pod labels with kubectl get svc,pods --show-labels, verify pod is Running and Ready.</em>
-                 <a class="guide-link" href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/" target="_blank" rel="noopener noreferrer">Read: Debugging Services &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>RBAC denial sequence</strong>
-                 <em>Run: kubectl auth can-i --as system:serviceaccount:&lt;ns&gt;:&lt;sa&gt; &lt;verb&gt; &lt;resource&gt;, inspect rolebindings, inspect roles or clusterroles, retest command.</em>
-                 <a class="guide-link" href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/" target="_blank" rel="noopener noreferrer">Read: Kubernetes RBAC reference &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>etcd backup and restore sequence</strong>
-                 <em>Backup: ETCDCTL_API=3 etcdctl snapshot save &lt;file&gt; --endpoints --cacert --cert --key. Restore: etcdctl snapshot restore, update static pod manifest data-dir path.</em>
-                 <a class="guide-link" href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/#backing-up-an-etcd-cluster" target="_blank" rel="noopener noreferrer">Read: Backing up etcd &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>Node NotReady triage sequence</strong>
-                 <em>Run: kubectl describe node &lt;name&gt;, ssh to node, systemctl status kubelet, journalctl -u kubelet -n 50, check disk and memory with df -h and free -h.</em>
-                 <a class="guide-link" href="https://kubernetes.io/docs/tasks/debug/debug-cluster/debug-cluster/" target="_blank" rel="noopener noreferrer">Read: Debugging cluster nodes &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>NetworkPolicy troubleshooting sequence</strong>
-                 <em>Run: kubectl get netpol -n &lt;ns&gt;, kubectl describe netpol &lt;name&gt;, test with kubectl run test --image=busybox -it --rm -- wget &lt;target&gt;.</em>
-                 <a class="guide-link" href="https://kubernetes.io/docs/concepts/services-networking/network-policies/" target="_blank" rel="noopener noreferrer">Read: NetworkPolicy concepts &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>PVC binding triage sequence</strong>
-                 <em>Run: kubectl describe pvc &lt;name&gt;, kubectl get pv, check storageClass matches, check accessMode and storage size align with available PVs.</em>
-                 <a class="guide-link" href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/" target="_blank" rel="noopener noreferrer">Read: Persistent Volumes concepts &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>Certificate expiration check sequence</strong>
-                 <em>Run: kubeadm certs check-expiration, openssl x509 -noout -dates -in &lt;cert.crt&gt;, renew with kubeadm certs renew all, restart static pods if needed.</em>
-                 <a class="guide-link" href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/" target="_blank" rel="noopener noreferrer">Read: Certificate management with kubeadm &rarr;</a>
-               </span>
-             </label>
-           </li>
-           <li>
-             <label>
-               <input type="checkbox" disabled />
-               <span>
-                 <strong>Free learning path recommendation</strong>
-                 <em>Start with Linux Foundation free courses, then Kubernetes docs task-by-task, and finish each week with one Killercoda scenario to build muscle memory.</em>
-                 <a class="guide-link" href="https://killercoda.com/" target="_blank" rel="noopener noreferrer">Practice: Killercoda free interactive labs &rarr;</a>
-               </span>
-             </label>
-           </li>
-         </ul>
-       </section>
- 
-       <section class="grid-two">
-         <article class="card reveal">
-           <div class="section-head">
-             <h2>Weak Topics Radar</h2>
-           </div>
-           <p class="small" x-show="weakTopics.length === 0">No misses yet. Take a knowledge test to populate this.</p>
-           <div class="chips">
-             <template x-for="topic in weakTopics" :key="topic.name">
-               <span class="chip" :class="severityClass(topic.wrong)" x-text="topic.name + ' (' + topic.wrong + ' misses)'"></span>
-             </template>
-           </div>
-         </article>
- 
-         <article class="card reveal">
-           <div class="section-head">
-             <h2>Strengths Radar</h2>
-           </div>
-           <p class="small" x-show="strongTopics.length === 0">No correct answers logged yet. Take a knowledge test to populate this.</p>
-           <div class="chips">
-             <template x-for="topic in strongTopics" :key="topic.name">
-               <span class="chip low" x-text="topic.name + ' (' + topic.correct + ' correct)'"></span>
-             </template>
-           </div>
-         </article>
-       </section>
- 
-       <section class="card reveal">
-         <div class="section-head">
-           <h2>Mistake and Command Log</h2>
-         </div>
-         <p class="small">Log commands you got wrong or slow on. Review with spaced repetition (Day 1, 3, 7, 14, 28).</p>
-         <form class="log-form" @submit.prevent="addNote()">
-           <input type="text" x-model="noteDraft" placeholder="e.g. forgot -x flag on du during inode triage" />
-           <button class="btn" type="submit">Add entry</button>
-         </form>
-         <ul class="note-list">
-           <template x-for="note in notes" :key="note.id">
-             <li>
-               <span class="note-text" x-text="note.text"></span>
-               <span class="note-meta">
-                 <span x-text="note.date"></span>
-                 <button class="btn ghost small-btn" @click="deleteNote(note.id)">Remove</button>
-               </span>
-             </li>
-           </template>
-         </ul>
-         <p class="small" x-show="notes.length === 0">No entries yet. Add mistakes right after each lab or mock exam.</p>
-       </section>
-     </main>
- 
-     <script src="./app.js"></script>
-     <script
-       defer
-       src="https://cdn.jsdelivr.net/npm/alpinejs@3.15.12/dist/cdn.min.js"
-       integrity="sha384-pb6hrQvo4s23cEUFtj0CZkzGE3jyK3pj26RIupXXxhSrrcUA/Cn0lZgcCrGH0t6L"
-       crossorigin="anonymous"
-     ></script>
-   </body>
- </html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LFCS · CKA · CKS — Mastery &amp; Exam Prep Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="bg-shape shape-a"></div>
+    <div class="bg-shape shape-b"></div>
+
+    <main class="container" x-data="studyTracker()" x-init="init()" x-cloak>
+      <!-- ==================== HERO DASHBOARD ==================== -->
+      <header class="hero card reveal">
+        <div class="hero-top">
+          <div>
+            <p class="eyebrow">2025/2026 Syllabus Aligned · 100% Performance-Based Prep</p>
+            <h1>LFCS + CKA + CKS<br />Mastery Console</h1>
+            <p class="subtitle">
+              Full certification roadmap, official domain blueprints, terminal speed toolkit, copyable YAML playbooks,
+              18 live-terminal drills, and 79 exam-grade questions.
+            </p>
+          </div>
+          <div class="hero-backup-actions">
+            <button class="btn ghost small-btn" @click="exportProgress()">Export JSON</button>
+            <button class="btn ghost small-btn" @click="$refs.importFile.click()">Import JSON</button>
+            <input type="file" x-ref="importFile" accept="application/json" class="hidden-input" @change="importProgress($event)" />
+            <button class="btn danger small-btn" @click="resetProgress()">Reset</button>
+          </div>
+        </div>
+
+        <div class="hero-stats">
+          <div class="stat-card">
+            <span class="stat-label">Overall Roadmap</span>
+            <span class="stat-value" x-text="overallCompletion + '%'">0%</span>
+            <span class="stat-sub" x-text="completedCount + ' / ' + totalTaskCount + ' tasks · ' + currentWeekLabel"></span>
+          </div>
+          <div class="stat-card cert-accent-lfcs">
+            <span class="stat-label">LFCS Readiness</span>
+            <span class="stat-value" x-text="certProgress.LFCS.pct + '%'">0%</span>
+            <div class="mini-bar"><span :style="'width:' + certProgress.LFCS.pct + '%'"></span></div>
+            <span class="stat-sub" x-text="certProgress.LFCS.done + ' / ' + certProgress.LFCS.total + ' Linux tasks'"></span>
+          </div>
+          <div class="stat-card cert-accent-cka">
+            <span class="stat-label">CKA Readiness</span>
+            <span class="stat-value" x-text="certProgress.CKA.pct + '%'">0%</span>
+            <div class="mini-bar"><span :style="'width:' + certProgress.CKA.pct + '%'"></span></div>
+            <span class="stat-sub" x-text="certProgress.CKA.done + ' / ' + certProgress.CKA.total + ' K8s Admin tasks'"></span>
+          </div>
+          <div class="stat-card cert-accent-cks">
+            <span class="stat-label">CKS Readiness</span>
+            <span class="stat-value" x-text="certProgress.CKS.pct + '%'">0%</span>
+            <div class="mini-bar"><span :style="'width:' + certProgress.CKS.pct + '%'"></span></div>
+            <span class="stat-sub" x-text="certProgress.CKS.done + ' / ' + certProgress.CKS.total + ' Security tasks'"></span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Hands-On Drills</span>
+            <span class="stat-value" x-text="completedLabsCount + ' / ' + labs.length">0 / 18</span>
+            <span class="stat-sub">Live terminal labs done</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Best Quiz Score</span>
+            <span class="stat-value" x-text="quizStats.bestScoreText">—</span>
+            <span class="stat-sub" x-text="'Weak queue: ' + weakQuestionPool().length + ' Qs'"></span>
+          </div>
+        </div>
+      </header>
+
+      <!-- ==================== STICKY NAV & CERT FILTER ==================== -->
+      <nav class="nav-bar card">
+        <div class="tab-group" role="tablist">
+          <button class="tab-btn" :class="{active: activeTab === 'roadmap'}" @click="activeTab = 'roadmap'">
+            Roadmap <span class="tab-count" x-text="totalTaskCount"></span>
+          </button>
+          <button class="tab-btn" :class="{active: activeTab === 'blueprints'}" @click="activeTab = 'blueprints'">
+            Blueprints &amp; Toolkit
+          </button>
+          <button class="tab-btn" :class="{active: activeTab === 'playbooks'}" @click="activeTab = 'playbooks'">
+            Playbooks &amp; YAML <span class="tab-count" x-text="playbooks.length"></span>
+          </button>
+          <button class="tab-btn" :class="{active: activeTab === 'labs'}" @click="activeTab = 'labs'">
+            Hands-On Drills <span class="tab-count" x-text="labs.length"></span>
+          </button>
+          <button class="tab-btn" :class="{active: activeTab === 'quiz'}" @click="activeTab = 'quiz'">
+            Knowledge Test <span class="tab-count" x-text="quizBank.length"></span>
+          </button>
+          <button class="tab-btn" :class="{active: activeTab === 'log'}" @click="activeTab = 'log'">
+            Radar &amp; Log <span class="tab-count" x-text="notes.length"></span>
+          </button>
+        </div>
+
+        <div class="cert-filter-group" aria-label="Filter by certification">
+          <span class="filter-label">Track:</span>
+          <button class="filter-pill" :class="{active: certFilter === 'ALL'}" @click="certFilter = 'ALL'">All</button>
+          <button class="filter-pill cert-lfcs" :class="{active: certFilter === 'LFCS'}" @click="certFilter = 'LFCS'">LFCS</button>
+          <button class="filter-pill cert-cka" :class="{active: certFilter === 'CKA'}" @click="certFilter = 'CKA'">CKA</button>
+          <button class="filter-pill cert-cks" :class="{active: certFilter === 'CKS'}" @click="certFilter = 'CKS'">CKS</button>
+        </div>
+      </nav>
+
+      <!-- ==================== TAB 1: 10-WEEK ROADMAP ==================== -->
+      <section class="card reveal" x-show="activeTab === 'roadmap'">
+        <div class="section-head">
+          <div>
+            <h2>10-Week Study Roadmap</h2>
+            <p class="small">
+              Weeks 1–2 cover LFCS Linux mastery · Weeks 3–6 cover CKA (including Gateway API, Helm/Kustomize, CRDs, HPA) ·
+              Weeks 7–9 cover full CKS (Hardening, Encryption, SBOM/Trivy, ImagePolicyWebhook, Falco, Audit) · Week 10 is final exam consolidation.
+            </p>
+          </div>
+          <div class="actions">
+            <button class="btn ghost" @click="expandAll()">Expand all</button>
+            <button class="btn ghost" @click="collapseAll()">Collapse all</button>
+          </div>
+        </div>
+
+        <template x-for="week in filteredWeeks()" :key="week.id">
+          <article class="week-block" :class="{open: isWeekOpen(week.id)}">
+            <button class="week-header" @click="toggleWeekOpen(week.id)">
+              <div class="week-title-wrap">
+                <div class="week-title-row">
+                  <span class="cert-badge" :class="certBadgeClass(week.cert)" x-text="week.cert"></span>
+                  <h3 x-text="week.title"></h3>
+                </div>
+                <p x-text="week.goal"></p>
+              </div>
+              <div class="week-meta">
+                <span class="pill" x-text="weekCompletion(week) + '% complete'"></span>
+                <span class="chevron" x-text="isWeekOpen(week.id) ? '−' : '+'"></span>
+              </div>
+            </button>
+
+            <div class="week-content" x-show="isWeekOpen(week.id)" x-transition>
+              <ul class="task-list">
+                <template x-for="task in week.tasks" :key="task.id">
+                  <li class="task-item" :class="{'task-done': isDone(task.id)}">
+                    <div class="task-row">
+                      <label class="task-check-label">
+                        <input type="checkbox" :checked="isDone(task.id)" @change="toggleTask(task.id)" />
+                        <span>
+                          <span class="task-badges">
+                            <span class="cert-badge tiny" :class="certBadgeClass(task.cert)" x-text="task.cert"></span>
+                            <span class="domain-tag" x-text="task.domain"></span>
+                          </span>
+                          <strong x-text="task.title"></strong>
+                          <em x-text="task.detail"></em>
+                        </span>
+                      </label>
+                      <button
+                        class="btn ghost small-btn context-toggle"
+                        @click="toggleTaskContext(task.id)"
+                        x-text="isContextOpen(task.id) ? 'Hide context' : 'Deep context & cmds'"
+                      ></button>
+                    </div>
+
+                    <div class="task-context" x-show="isContextOpen(task.id)" x-transition>
+                      <div class="context-block" x-show="task.commands">
+                        <div class="context-head">
+                          <span class="context-label">Key Commands &amp; Tools</span>
+                          <button
+                            class="copy-btn"
+                            @click="copyText(task.commands, 'cmd-' + task.id)"
+                            x-text="copiedKey === 'cmd-' + task.id ? 'Copied!' : 'Copy'"
+                          ></button>
+                        </div>
+                        <pre class="code-box compact"><code x-text="task.commands"></code></pre>
+                      </div>
+                      <div class="context-grid">
+                        <div class="callout info">
+                          <span class="callout-title">Under the Hood / Why It Matters</span>
+                          <p x-text="task.context"></p>
+                        </div>
+                        <div class="callout verify">
+                          <span class="callout-title">Done When You Can Verify</span>
+                          <p x-text="task.verify"></p>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                </template>
+              </ul>
+            </div>
+          </article>
+        </template>
+      </section>
+
+      <!-- ==================== TAB 2: BLUEPRINTS & TOOLKIT ==================== -->
+      <div class="stack" x-show="activeTab === 'blueprints'">
+        <section class="card reveal">
+          <div class="section-head">
+            <div>
+              <h2>Official Exam Blueprints &amp; Domain Weights</h2>
+              <p class="small">Every exam is 100% hands-on in a live terminal. Focus your study hours proportionally to domain weights.</p>
+            </div>
+          </div>
+
+          <div class="blueprint-list">
+            <template x-for="bp in filteredBlueprints()" :key="bp.id">
+              <article class="blueprint-card">
+                <div class="bp-header">
+                  <div>
+                    <span class="cert-badge" :class="certBadgeClass(bp.id)" x-text="bp.shortName"></span>
+                    <h3 x-text="bp.name"></h3>
+                    <p class="small" x-text="bp.tagline"></p>
+                  </div>
+                  <div class="bp-meta-grid">
+                    <div><span class="meta-k">Format</span><strong x-text="bp.format"></strong></div>
+                    <div><span class="meta-k">Duration</span><strong x-text="bp.duration"></strong></div>
+                    <div><span class="meta-k">Passing Score</span><strong x-text="bp.passingScore"></strong></div>
+                    <div><span class="meta-k">Validity</span><strong x-text="bp.validity"></strong></div>
+                  </div>
+                </div>
+
+                <p class="bp-prereq"><strong>Prerequisites:</strong> <span x-text="bp.prereqs"></span></p>
+
+                <div class="domain-grid">
+                  <template x-for="dom in bp.domains" :key="dom.name">
+                    <div class="domain-card">
+                      <div class="domain-head">
+                        <strong x-text="dom.name"></strong>
+                        <span class="weight-pill" x-text="dom.weight + '%'"></span>
+                      </div>
+                      <div class="weight-bar"><span :style="'width:' + (dom.weight * 3) + '%'"></span></div>
+                      <ul class="domain-topics">
+                        <template x-for="topic in dom.topics" :key="topic">
+                          <li x-text="topic"></li>
+                        </template>
+                      </ul>
+                    </div>
+                  </template>
+                </div>
+
+                <div class="bp-footer-grid">
+                  <div class="callout warn">
+                    <span class="callout-title">Exam-Day Tactics &amp; Survival Rules</span>
+                    <ul class="tips-list">
+                      <template x-for="tip in bp.examTips" :key="tip">
+                        <li x-text="tip"></li>
+                      </template>
+                    </ul>
+                  </div>
+                  <div class="callout info">
+                    <span class="callout-title">Allowed Documentation During Exam</span>
+                    <ul class="allowed-links">
+                      <template x-for="res in bp.allowedResources" :key="res.url">
+                        <li>
+                          <a :href="res.url" target="_blank" rel="noopener noreferrer" x-text="res.label + ' ↗'"></a>
+                          <span x-text="res.note"></span>
+                        </li>
+                      </template>
+                    </ul>
+                  </div>
+                </div>
+              </article>
+            </template>
+          </div>
+        </section>
+
+        <section class="card reveal">
+          <div class="section-head">
+            <div>
+              <h2>Exam Terminal Speed Toolkit</h2>
+              <p class="small">Memorize these bootstrap snippets &amp; imperative generators to save 15+ minutes on every performance exam.</p>
+            </div>
+          </div>
+
+          <div class="toolkit-grid">
+            <template x-for="(item, idx) in filteredToolkit()" :key="item.title">
+              <article class="toolkit-card">
+                <div class="toolkit-head">
+                  <div>
+                    <span class="cert-badge tiny" :class="certBadgeClass(item.cert)" x-text="item.cert"></span>
+                    <h3 x-text="item.title"></h3>
+                    <p class="small" x-text="item.description"></p>
+                  </div>
+                  <button
+                    class="copy-btn"
+                    @click="copyText(item.code, 'tk-' + idx)"
+                    x-text="copiedKey === 'tk-' + idx ? 'Copied!' : 'Copy'"
+                  ></button>
+                </div>
+                <pre class="code-box"><code x-text="item.code"></code></pre>
+              </article>
+            </template>
+          </div>
+        </section>
+
+        <section class="card reveal">
+          <div class="section-head">
+            <h2>Curated Practice Labs &amp; Free Reference Hubs</h2>
+          </div>
+          <ul class="links two-col-links">
+            <li><a href="https://kubernetes.io/docs/home/" target="_blank" rel="noopener noreferrer">Kubernetes Official Docs ↗</a><span>Primary allowed exam reference for CKA &amp; CKS tasks</span></li>
+            <li><a href="https://gateway-api.sigs.k8s.io/" target="_blank" rel="noopener noreferrer">Kubernetes Gateway API Docs ↗</a><span>Official allowed reference for CKA 2025/2026 Gateway &amp; HTTPRoute tasks</span></li>
+            <li><a href="https://helm.sh/docs/" target="_blank" rel="noopener noreferrer">Helm Official Documentation ↗</a><span>Official allowed reference for CKA Helm chart workflows</span></li>
+            <li><a href="https://falco.org/docs/" target="_blank" rel="noopener noreferrer">Falco Runtime Security Docs ↗</a><span>Allowed CKS reference for syscall rules, macros, and fields</span></li>
+            <li><a href="https://trivy.dev/" target="_blank" rel="noopener noreferrer">Trivy Security &amp; SBOM Docs ↗</a><span>Allowed CKS reference for CVE scanning, SPDX/CycloneDX SBOMs, and config checks</span></li>
+            <li><a href="https://killercoda.com/" target="_blank" rel="noopener noreferrer">Killercoda Free Interactive Labs ↗</a><span>Free browser-based Linux, CKA, and CKS live terminal scenarios</span></li>
+            <li><a href="https://killer.sh/" target="_blank" rel="noopener noreferrer">Killer.sh Official Exam Simulators ↗</a><span>2 free sessions included with Linux Foundation exam purchase (harder than real exam!)</span></li>
+            <li><a href="https://training.linuxfoundation.org/resources/free-courses/" target="_blank" rel="noopener noreferrer">Linux Foundation Free Courses ↗</a><span>LFS101 (Linux), LFS158 (Kubernetes), and security fundamentals</span></li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- ==================== TAB 3: PLAYBOOKS & YAML ==================== -->
+      <section class="card reveal" x-show="activeTab === 'playbooks'">
+        <div class="section-head">
+          <div>
+            <h2>Deep-Dive Playbooks &amp; Copyable YAML Reference</h2>
+            <p class="small">Step-by-step commands, production YAML templates, internal architecture notes, and exam traps.</p>
+          </div>
+          <div class="search-wrap">
+            <input
+              type="search"
+              class="search-input"
+              x-model="playbookSearch"
+              placeholder="Search playbooks (e.g. etcd, falco, lvm, gateway, sbom, apparmor)..."
+            />
+          </div>
+        </div>
+
+        <p class="small" x-show="filteredPlaybooks().length === 0">No playbooks match your filter/search.</p>
+
+        <div class="playbook-grid">
+          <template x-for="pb in filteredPlaybooks()" :key="pb.id">
+            <article class="playbook-card">
+              <div class="pb-head">
+                <div>
+                  <div class="task-badges">
+                    <span class="cert-badge tiny" :class="certBadgeClass(pb.cert)" x-text="pb.cert"></span>
+                    <span class="domain-tag" x-text="pb.domain"></span>
+                  </div>
+                  <h3 x-text="pb.title"></h3>
+                  <p class="pb-trigger"><strong>When to use:</strong> <span x-text="pb.trigger"></span></p>
+                </div>
+                <button
+                  class="copy-btn"
+                  @click="copyText(pb.commands, pb.id)"
+                  x-text="copiedKey === pb.id ? 'Copied!' : 'Copy snippet'"
+                ></button>
+              </div>
+
+              <pre class="code-box"><code x-text="pb.commands"></code></pre>
+
+              <div class="context-grid">
+                <div class="callout info">
+                  <span class="callout-title">Under the Hood (Expert Context)</span>
+                  <p x-text="pb.deepDive"></p>
+                </div>
+                <div class="callout warn">
+                  <span class="callout-title">Common Exam Traps</span>
+                  <p x-text="pb.traps"></p>
+                </div>
+              </div>
+
+              <a class="guide-link" :href="pb.docUrl" target="_blank" rel="noopener noreferrer" x-text="'Reference: ' + pb.docLabel + ' →'"></a>
+            </article>
+          </template>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: HANDS-ON EXAM DRILLS ==================== -->
+      <section class="card reveal" x-show="activeTab === 'labs'">
+        <div class="section-head">
+          <div>
+            <h2>Hands-On Performance-Based Exam Drills</h2>
+            <p class="small">
+              Run these on Killercoda, a local kind/kubeadm VM, or a Linux sandbox. Attempt without looking at the hint first, then verify your work.
+            </p>
+          </div>
+          <div class="search-wrap">
+            <input
+              type="search"
+              class="search-input"
+              x-model="labSearch"
+              placeholder="Search drills (e.g. lvm, etcd, gateway, audit, falco, helm)..."
+            />
+          </div>
+        </div>
+
+        <p class="small" x-show="filteredLabs().length === 0">No drills match your filter/search.</p>
+
+        <div class="lab-list">
+          <template x-for="lab in filteredLabs()" :key="lab.id">
+            <article class="lab-card" :class="{'lab-done': isLabDone(lab.id)}">
+              <div class="lab-head">
+                <div>
+                  <div class="task-badges">
+                    <span class="cert-badge tiny" :class="certBadgeClass(lab.cert)" x-text="lab.cert"></span>
+                    <span class="domain-tag" x-text="lab.domain"></span>
+                    <span class="pill" x-text="lab.timeTarget"></span>
+                    <span class="pill" x-text="lab.weight"></span>
+                  </div>
+                  <h3 x-text="lab.title"></h3>
+                </div>
+                <label class="lab-check-pill">
+                  <input type="checkbox" :checked="isLabDone(lab.id)" @change="toggleLabDone(lab.id)" />
+                  <span x-text="isLabDone(lab.id) ? 'Completed' : 'Mark done'"></span>
+                </label>
+              </div>
+
+              <div class="lab-scenario">
+                <p x-text="lab.scenario"></p>
+              </div>
+
+              <div class="lab-controls">
+                <button
+                  class="btn ghost small-btn"
+                  @click="labHintOpen[lab.id] = !labHintOpen[lab.id]"
+                  x-text="labHintOpen[lab.id] ? 'Hide hint' : 'Show hint'"
+                ></button>
+                <button
+                  class="btn small-btn"
+                  @click="labSolutionOpen[lab.id] = !labSolutionOpen[lab.id]"
+                  x-text="labSolutionOpen[lab.id] ? 'Hide solution & verification' : 'Reveal solution & verification'"
+                ></button>
+              </div>
+
+              <div class="callout info" x-show="labHintOpen[lab.id]" x-transition>
+                <span class="callout-title">Hint</span>
+                <p x-text="lab.hint"></p>
+              </div>
+
+              <div class="lab-solution-wrap" x-show="labSolutionOpen[lab.id]" x-transition>
+                <div class="context-head">
+                  <span class="context-label">Reference Solution</span>
+                  <button
+                    class="copy-btn"
+                    @click="copyText(lab.solution, 'sol-' + lab.id)"
+                    x-text="copiedKey === 'sol-' + lab.id ? 'Copied!' : 'Copy solution'"
+                  ></button>
+                </div>
+                <pre class="code-box"><code x-text="lab.solution"></code></pre>
+
+                <div class="context-head">
+                  <span class="context-label">Verification Commands (Prove It Works)</span>
+                  <button
+                    class="copy-btn"
+                    @click="copyText(lab.verify, 'ver-' + lab.id)"
+                    x-text="copiedKey === 'ver-' + lab.id ? 'Copied!' : 'Copy verify'"
+                  ></button>
+                </div>
+                <pre class="code-box verify-box"><code x-text="lab.verify"></code></pre>
+              </div>
+            </article>
+          </template>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: KNOWLEDGE TEST ==================== -->
+      <section class="card reveal" x-show="activeTab === 'quiz'">
+        <div class="section-head">
+          <div>
+            <h2>Timed Knowledge Test</h2>
+            <p class="small">79 exam-calibrated scenario &amp; command questions covering every domain of LFCS, CKA 2025/2026, and CKS 2025/2026.</p>
+          </div>
+          <div class="quiz-controls" x-show="!quizActive">
+            <select class="select-input" x-model="quizCertFilter" aria-label="Certification scope">
+              <option value="ALL">All Certs (79 Qs)</option>
+              <option value="LFCS">LFCS Only (25 Qs)</option>
+              <option value="CKA">CKA Only (29 Qs)</option>
+              <option value="CKS">CKS Only (25 Qs)</option>
+            </select>
+            <select class="select-input" x-model="quizCount" aria-label="Question count">
+              <option value="10">10 Questions</option>
+              <option value="20">20 Questions</option>
+              <option value="ALL">Full Pool</option>
+            </select>
+            <button class="btn" @click="startQuiz()">Start timed test</button>
+            <button class="btn ghost" @click="startWeakQuiz()" :disabled="weakQuestionPool().length === 0">
+              Test weak topics (<span x-text="weakQuestionPool().length"></span>)
+            </button>
+          </div>
+        </div>
+
+        <template x-if="!quizActive">
+          <div class="quiz-idle">
+            <div class="quiz-score-strip">
+              <div><span class="stat-label">Last Score</span><strong x-text="quizStats.lastScoreText"></strong></div>
+              <div><span class="stat-label">Best Score</span><strong x-text="quizStats.bestScoreText"></strong></div>
+              <div><span class="stat-label">Queued Weak Questions</span><strong x-text="weakQuestionPool().length"></strong></div>
+            </div>
+
+            <template x-if="quizLastResult">
+              <div class="quiz-summary" :class="quizLastResult.passed ? 'summary-pass' : 'summary-fail'">
+                <h3>
+                  Test Complete: <span x-text="quizLastResult.correct + ' / ' + quizLastResult.attempted + ' (' + quizLastResult.pct + '%)'"></span>
+                  — <span x-text="quizLastResult.passed ? 'Above Passing Threshold (67%+)' : 'Below Passing Threshold — Review Misses'"></span>
+                </h3>
+                <template x-if="quizLastResult.missed.length > 0">
+                  <div class="missed-review">
+                    <p class="small"><strong>Missed Questions to Review:</strong></p>
+                    <ul class="missed-list">
+                      <template x-for="mq in quizLastResult.missed" :key="mq.id">
+                        <li>
+                          <div>
+                            <span class="cert-badge tiny" :class="certBadgeClass(mq.cert)" x-text="mq.cert"></span>
+                            <span class="domain-tag" x-text="mq.topic"></span>
+                            <strong x-text="mq.prompt"></strong>
+                            <p class="small"><strong>Correct:</strong> <span x-text="mq.options[mq.answer]"></span></p>
+                            <p class="small" x-text="mq.explain"></p>
+                          </div>
+                          <button class="btn ghost small-btn" @click="addMistakeFromQuiz(mq)">+ Add to Mistake Log</button>
+                        </li>
+                      </template>
+                    </ul>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </template>
+
+        <template x-if="quizActive">
+          <div class="quiz-active">
+            <div class="quiz-status-row">
+              <div class="task-badges">
+                <span class="pill" x-text="'Question ' + (quizIndex + 1) + ' / ' + activeQuiz.length"></span>
+                <span class="cert-badge tiny" :class="certBadgeClass(currentQuestion().cert)" x-text="currentQuestion().cert"></span>
+                <span class="domain-tag" x-text="currentQuestion().topic"></span>
+              </div>
+              <div class="actions">
+                <span class="timer" :class="{low: quizSecondsLeft <= 60}" x-text="formatTime(quizSecondsLeft)"></span>
+                <button class="btn ghost small-btn" @click="cancelQuiz()">Exit</button>
+              </div>
+            </div>
+
+            <h3 class="quiz-prompt" x-text="currentQuestion().prompt"></h3>
+
+            <ul class="options">
+              <template x-for="(opt, idx) in currentQuestion().options" :key="idx">
+                <li>
+                  <button
+                    class="option-btn"
+                    :class="optionClass(idx)"
+                    @click="answerQuestion(idx)"
+                    :disabled="currentQuestion().answered"
+                  >
+                    <span class="opt-letter" x-text="String.fromCharCode(65 + idx)"></span>
+                    <span x-text="opt"></span>
+                  </button>
+                </li>
+              </template>
+            </ul>
+
+            <div class="quiz-feedback" :class="currentQuestion().isCorrect ? 'fb-ok' : 'fb-bad'" x-show="currentQuestion().answered">
+              <p class="fb-heading" x-text="currentQuestion().isCorrect ? 'Correct!' : 'Not quite — review why:'"></p>
+              <p class="fb-explain" x-text="currentQuestion().explain"></p>
+              <div class="actions">
+                <button class="btn" @click="nextQuestion()" x-text="quizIndex === activeQuiz.length - 1 ? 'Finish test' : 'Next question →'"></button>
+                <button class="btn ghost" x-show="!currentQuestion().isCorrect" @click="addMistakeFromQuiz(currentQuestion())">+ Log mistake</button>
+              </div>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- ==================== TAB 6: RADAR & MISTAKE LOG ==================== -->
+      <div class="stack" x-show="activeTab === 'log'">
+        <section class="grid-two">
+          <article class="card reveal">
+            <div class="section-head">
+              <h2>Weak Topics Radar</h2>
+              <button
+                class="btn ghost small-btn"
+                x-show="weakQuestionPool().length > 0"
+                @click="activeTab = 'quiz'; startWeakQuiz()"
+              >Drill weak Qs →</button>
+            </div>
+            <p class="small" x-show="weakTopics.length === 0">No misses yet. Take a Knowledge Test to detect weak areas.</p>
+            <div class="chips">
+              <template x-for="topic in weakTopics" :key="topic.name">
+                <span class="chip" :class="severityClass(topic.wrong)" x-text="topic.name + ' (' + topic.wrong + ' misses)'"></span>
+              </template>
+            </div>
+          </article>
+
+          <article class="card reveal">
+            <div class="section-head">
+              <h2>Strengths Radar</h2>
+            </div>
+            <p class="small" x-show="strongTopics.length === 0">No correct answers logged yet. Take a Knowledge Test to populate this.</p>
+            <div class="chips">
+              <template x-for="topic in strongTopics" :key="topic.name">
+                <span class="chip low" x-text="topic.name + ' (' + topic.correct + ' correct)'"></span>
+              </template>
+            </div>
+          </article>
+        </section>
+
+        <section class="card reveal">
+          <div class="section-head">
+            <div>
+              <h2>Spaced-Repetition Mistake &amp; Command Log</h2>
+              <p class="small">Log commands, flags, or YAML traps you missed. Click the review badge to advance Day 1 → Day 3 → Day 7 → Day 14 → Day 28 → Mastered.</p>
+            </div>
+            <input type="search" class="search-input" x-model="noteSearch" placeholder="Filter log entries..." />
+          </div>
+
+          <form class="log-form" @submit.prevent="addNote()">
+            <select class="select-input" x-model="noteCert" aria-label="Note certification">
+              <option value="LFCS">LFCS</option>
+              <option value="CKA">CKA</option>
+              <option value="CKS">CKS</option>
+            </select>
+            <input type="text" x-model="noteDraft" placeholder="e.g. NetworkPolicy: no hyphen before podSelector for AND with namespaceSelector" />
+            <button class="btn" type="submit">Add entry</button>
+          </form>
+
+          <ul class="note-list">
+            <template x-for="note in filteredNotes()" :key="note.id">
+              <li>
+                <div class="note-main">
+                  <span class="cert-badge tiny" :class="certBadgeClass(note.cert || 'CKA')" x-text="note.cert || 'GEN'"></span>
+                  <span class="note-text" x-text="note.text"></span>
+                </div>
+                <span class="note-meta">
+                  <button
+                    class="stage-btn"
+                    :class="{'stage-done': reviewLabel(note) === 'Mastered'}"
+                    @click="advanceReviewStage(note.id)"
+                    title="Click to advance spaced-repetition stage"
+                    x-text="'Review: ' + reviewLabel(note)"
+                  ></button>
+                  <span x-text="note.date"></span>
+                  <button class="btn ghost small-btn" @click="deleteNote(note.id)">Remove</button>
+                </span>
+              </li>
+            </template>
+          </ul>
+          <p class="small" x-show="filteredNotes().length === 0">No entries yet. Add mistakes right after each lab, Killer.sh session, or Knowledge Test.</p>
+        </section>
+      </div>
+    </main>
+
+    <script src="./data/blueprints.js"></script>
+    <script src="./data/curriculum.js"></script>
+    <script src="./data/playbooks.js"></script>
+    <script src="./data/labs.js"></script>
+    <script src="./data/quizzes.js"></script>
+    <script src="./app.js"></script>
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/alpinejs@3.15.12/dist/cdn.min.js"
+      integrity="sha384-pb6hrQvo4s23cEUFtj0CZkzGE3jyK3pj26RIupXXxhSrrcUA/Cn0lZgcCrGH0t6L"
+      crossorigin="anonymous"
+    ></script>
+  </body>
+</html>
