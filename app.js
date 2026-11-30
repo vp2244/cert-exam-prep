@@ -14,6 +14,7 @@ function studyTracker() {
     // Loaded datasets
     blueprints: data.blueprints || [],
     speedToolkit: data.speedToolkit || [],
+    deepInternals: data.deepInternals || [],
     weeks: [],
     playbooks: data.playbooks || [],
     labs: data.labs || [],
@@ -105,6 +106,13 @@ function studyTracker() {
         return this.speedToolkit;
       }
       return this.speedToolkit.filter((t) => t.cert === this.certFilter || (this.certFilter === "CKS" && t.cert === "CKA"));
+    },
+
+    filteredInternals() {
+      if (this.certFilter === "ALL") {
+        return this.deepInternals;
+      }
+      return this.deepInternals.filter((item) => item.cert === this.certFilter);
     },
 
     filteredPlaybooks() {
@@ -314,6 +322,19 @@ function studyTracker() {
       return this.quizBank.filter((q) => weakSet.has(q.id));
     },
 
+    prepareQuizQuestion(q) {
+      const tagged = q.options.map((text, idx) => ({ text, isRight: idx === q.answer }));
+      const shuffled = this.shuffle(tagged);
+      return {
+        ...q,
+        options: shuffled.map((o) => o.text),
+        answer: shuffled.findIndex((o) => o.isRight),
+        answered: false,
+        isCorrect: false,
+        selected: null
+      };
+    },
+
     startQuiz() {
       const pool = this.quizPoolForCert(this.quizCertFilter);
       if (pool.length === 0) {
@@ -322,7 +343,7 @@ function studyTracker() {
       const targetLen = this.quizCount === "ALL" ? pool.length : Math.min(Number(this.quizCount) || 10, pool.length);
       this.activeQuiz = this.shuffle([...pool])
         .slice(0, targetLen)
-        .map((q) => ({ ...q, answered: false, isCorrect: false, selected: null }));
+        .map((q) => this.prepareQuizQuestion(q));
       this.quizIndex = 0;
       this.quizLastResult = null;
       this.quizActive = true;
@@ -337,7 +358,7 @@ function studyTracker() {
       const targetLen = Math.min(15, pool.length);
       this.activeQuiz = this.shuffle([...pool])
         .slice(0, targetLen)
-        .map((q) => ({ ...q, answered: false, isCorrect: false, selected: null }));
+        .map((q) => this.prepareQuizQuestion(q));
       this.quizIndex = 0;
       this.quizLastResult = null;
       this.quizActive = true;

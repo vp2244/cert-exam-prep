@@ -18,11 +18,11 @@
       <header class="hero card reveal">
         <div class="hero-top">
           <div>
-            <p class="eyebrow">2025/2026 Syllabus Aligned · 100% Performance-Based Prep</p>
+            <p class="eyebrow">Kubernetes v1.37 &amp; 2026 Syllabus Aligned · 100% Performance-Based Prep</p>
             <h1>LFCS + CKA + CKS<br />Mastery Console</h1>
             <p class="subtitle">
-              Full certification roadmap, official domain blueprints, terminal speed toolkit, copyable YAML playbooks,
-              18 live-terminal drills, and 79 exam-grade questions.
+              Full certification roadmap with LFCS → CKA → CKS checkpoints, official domain blueprints, production internals,
+              43 copyable playbooks, 24 live-terminal drills, and 105 option-shuffled exam questions.
             </p>
           </div>
           <div class="hero-backup-actions">
@@ -291,17 +291,50 @@
 
         <section class="card reveal">
           <div class="section-head">
-            <h2>Curated Practice Labs &amp; Free Reference Hubs</h2>
+            <div>
+              <h2>Beyond the Exam: Production Internals</h2>
+              <p class="small">How the API request pipeline, Linux namespaces/cgroups v2/iptables, kubeadm PKI, and etcd quorum actually work under the hood.</p>
+            </div>
+          </div>
+
+          <div class="toolkit-grid">
+            <template x-for="item in filteredInternals()" :key="item.id">
+              <article class="toolkit-card">
+                <div class="toolkit-head">
+                  <div>
+                    <span class="cert-badge tiny" :class="certBadgeClass(item.cert)" x-text="item.cert"></span>
+                    <h3 x-text="item.title"></h3>
+                    <p class="small" x-text="item.summary"></p>
+                  </div>
+                  <button
+                    class="copy-btn"
+                    @click="copyText(item.diagram, item.id)"
+                    x-text="copiedKey === item.id ? 'Copied!' : 'Copy'"
+                  ></button>
+                </div>
+                <pre class="code-box"><code x-text="item.diagram"></code></pre>
+                <div class="callout info">
+                  <span class="callout-title">Key Engineering Takeaway</span>
+                  <p x-text="item.takeaway"></p>
+                </div>
+              </article>
+            </template>
+          </div>
+        </section>
+
+        <section class="card reveal">
+          <div class="section-head">
+            <h2>Official Allowed Exam Docs &amp; Practice Hubs</h2>
           </div>
           <ul class="links two-col-links">
-            <li><a href="https://kubernetes.io/docs/home/" target="_blank" rel="noopener noreferrer">Kubernetes Official Docs ↗</a><span>Primary allowed exam reference for CKA &amp; CKS tasks</span></li>
-            <li><a href="https://gateway-api.sigs.k8s.io/" target="_blank" rel="noopener noreferrer">Kubernetes Gateway API Docs ↗</a><span>Official allowed reference for CKA 2025/2026 Gateway &amp; HTTPRoute tasks</span></li>
-            <li><a href="https://helm.sh/docs/" target="_blank" rel="noopener noreferrer">Helm Official Documentation ↗</a><span>Official allowed reference for CKA Helm chart workflows</span></li>
-            <li><a href="https://falco.org/docs/" target="_blank" rel="noopener noreferrer">Falco Runtime Security Docs ↗</a><span>Allowed CKS reference for syscall rules, macros, and fields</span></li>
-            <li><a href="https://trivy.dev/" target="_blank" rel="noopener noreferrer">Trivy Security &amp; SBOM Docs ↗</a><span>Allowed CKS reference for CVE scanning, SPDX/CycloneDX SBOMs, and config checks</span></li>
+            <li><a href="https://kubernetes.io/docs/reference/kubectl/quick-reference/" target="_blank" rel="noopener noreferrer">Kubernetes Docs &amp; kubectl Quick Reference ↗</a><span>Allowed in CKA &amp; CKS inside PSI VM browser</span></li>
+            <li><a href="https://gateway-api.sigs.k8s.io/" target="_blank" rel="noopener noreferrer">Kubernetes Gateway API Docs ↗</a><span>Allowed in CKA for GatewayClass, Gateway, HTTPRoute &amp; ReferenceGrant</span></li>
+            <li><a href="https://helm.sh/docs/" target="_blank" rel="noopener noreferrer">Helm Official Documentation ↗</a><span>Allowed in CKA for Helm install/upgrade/template/rollback</span></li>
+            <li><a href="https://falco.org/docs/" target="_blank" rel="noopener noreferrer">Falco Runtime Security Docs ↗</a><span>Allowed in CKS for rules, override: syntax, macros, and fields</span></li>
+            <li><a href="https://docs.cilium.io/" target="_blank" rel="noopener noreferrer">Cilium &amp; Istio Official Docs ↗</a><span>Both docs.cilium.io and istio.io/latest/docs are allowed in CKS</span></li>
+            <li><a href="https://kubernetes-sigs.github.io/bom/cli-reference/" target="_blank" rel="noopener noreferrer">Kubernetes bom CLI &amp; etcd Docs ↗</a><span>Allowed in CKS (Note: Trivy web docs are NOT allowed — use trivy --help!)</span></li>
             <li><a href="https://killercoda.com/" target="_blank" rel="noopener noreferrer">Killercoda Free Interactive Labs ↗</a><span>Free browser-based Linux, CKA, and CKS live terminal scenarios</span></li>
-            <li><a href="https://killer.sh/" target="_blank" rel="noopener noreferrer">Killer.sh Official Exam Simulators ↗</a><span>2 free sessions included with Linux Foundation exam purchase (harder than real exam!)</span></li>
-            <li><a href="https://training.linuxfoundation.org/resources/free-courses/" target="_blank" rel="noopener noreferrer">Linux Foundation Free Courses ↗</a><span>LFS101 (Linux), LFS158 (Kubernetes), and security fundamentals</span></li>
+            <li><a href="https://killer.sh/" target="_blank" rel="noopener noreferrer">Killer.sh Official Exam Simulators ↗</a><span>2 sessions included with standard LF exam registration (excluded on -SINGLE)</span></li>
           </ul>
         </section>
       </div>
@@ -456,14 +489,16 @@
         <div class="section-head">
           <div>
             <h2>Timed Knowledge Test</h2>
-            <p class="small">79 exam-calibrated scenario &amp; command questions covering every domain of LFCS, CKA 2025/2026, and CKS 2025/2026.</p>
+            <p class="small">
+              <span x-text="quizBank.length"></span> exam-calibrated scenario &amp; command questions (both question order AND answer choices A–D shuffle every run!).
+            </p>
           </div>
           <div class="quiz-controls" x-show="!quizActive">
             <select class="select-input" x-model="quizCertFilter" aria-label="Certification scope">
-              <option value="ALL">All Certs (79 Qs)</option>
-              <option value="LFCS">LFCS Only (25 Qs)</option>
-              <option value="CKA">CKA Only (29 Qs)</option>
-              <option value="CKS">CKS Only (25 Qs)</option>
+              <option value="ALL" x-text="'All Certs (' + quizBank.length + ' Qs)'"></option>
+              <option value="LFCS" x-text="'LFCS Only (' + quizPoolForCert('LFCS').length + ' Qs)'"></option>
+              <option value="CKA" x-text="'CKA Only (' + quizPoolForCert('CKA').length + ' Qs)'"></option>
+              <option value="CKS" x-text="'CKS Only (' + quizPoolForCert('CKS').length + ' Qs)'"></option>
             </select>
             <select class="select-input" x-model="quizCount" aria-label="Question count">
               <option value="10">10 Questions</option>

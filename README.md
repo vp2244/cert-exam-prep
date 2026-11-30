@@ -1,39 +1,36 @@
 # LFCS · CKA · CKS — Mastery & Exam Prep Console
 
-A lightweight, 100% client-side study and exam-preparation console for the **Linux Foundation Certified System Administrator (LFCS)**, **Certified Kubernetes Administrator (CKA — 2025/2026 syllabus)**, and **Certified Kubernetes Security Specialist (CKS — 2025/2026 syllabus)** certifications.
+A lightweight, 100% client-side study and exam-preparation console aligned with **Kubernetes v1.37** and the current official curricula for:
+- **LFCS** — Linux Foundation Certified System Administrator
+- **CKA** — Certified Kubernetes Administrator
+- **CKS** — Certified Kubernetes Security Specialist
 
 No build step or backend required — opens directly via `index.html` or deploys straight to GitHub Pages.
 
 ## What's Inside
 
-- **10-Week Study Roadmap (70 Tasks)**:
-  - **Weeks 1–2 (LFCS)**: Storage & LVM online resizing, Swap/NFS, Users/ACLs/Sudoers, `systemd` custom units & drop-ins, `sysctl`, SELinux/AppArmor, Firewalls/NAT, DNS/Chrony, OpenSSL, and Git.
-  - **Weeks 3–6 (CKA)**: Core workloads, Scheduling, HPA v2 & Metrics Server, Services/CoreDNS, **Gateway API**, **Helm & Kustomize**, **CRDs & Operators**, NetworkPolicies, StorageClasses, `etcd` backup/restore, and `kubeadm` cluster upgrades.
-  - **Weeks 7–9 (CKS)**: RBAC & ServiceAccount hardening, Pod Security Standards/Admission (`restricted`), AppArmor & Seccomp, `kube-bench` CIS Benchmarks, `etcd` encryption at rest, Cilium eBPF encryption & Istio `STRICT` mTLS, gVisor `RuntimeClass`, Trivy CVE & **SBOM (SPDX/CycloneDX)** scanning, `ImagePolicyWebhook` (fail-closed), **Falco** runtime rules, and Kubernetes API Audit Logging.
-  - **Week 10**: Weak-topic repair, modern CKA/CKS speed sprints, Killer.sh simulation review, and full-stack capstone.
-  - Every task includes expandable **Key Commands**, **Under-the-Hood Context**, and a **Verification Check**.
-- **Official Exam Blueprints & Terminal Speed Toolkit**:
-  - Exact domain weights, durations, passing scores, prerequisites, exam-day tactics, and allowed exam documentation links for LFCS, CKA, and CKS.
-  - Copyable shell bootstrap aliases (`k`, `$do`, `$now`, `~/.vimrc`), imperative `kubectl` generators, JSONPath cheatsheets, and CKS forensics one-liners.
-- **29 Deep-Dive Playbooks & Copyable YAML Guides**:
-  - Searchable, cert-filterable playbooks with one-click copyable snippets, internal "Under the Hood" explanations, common exam traps, and official documentation links.
-- **18 Hands-On Performance-Based Drills (6 LFCS · 6 CKA · 6 CKS)**:
-  - Realistic live-terminal scenarios with exam weight, time target, toggleable hints, full solutions, verification commands, and completion tracking.
-- **79-Question Timed Knowledge Test (25 LFCS · 29 CKA · 25 CKS)**:
-  - Filterable by certification (`All`, `LFCS`, `CKA`, `CKS`), quiz length (`10`, `20`, or full pool), or **Weak Topics** mode, with visual option feedback, detailed explanations, and one-click logging of misses.
-- **Weak/Strong Topics Radar & Spaced-Repetition Mistake Log**:
-  - Tracks missed and mastered domains automatically, plus a cert-tagged mistake log with review stage progression (`Day 1 → Day 3 → Day 7 → Day 14 → Day 28 → Mastered`).
+- **10-Week Study Roadmap with Sequential Exam Checkpoints (70 Tasks)**:
+  - **Weeks 1–2 → Checkpoint #1 (LFCS)**: Boot/GRUB/rescue/`fsck`, LVM online resizing, NFS `/etc/exports`/`autofs`/SMB/iSCSI, `systemd` units/timers/`MemoryMax`, `cron`/`at`, packages/repos, containers (`podman`/`docker`), `libvirt` VMs, bonding/bridges/static routes, exam-safe firewalls & `nftables` NAT (preserving `8080/4505/4506`), `nginx`/`HAProxy`, Git, OpenSSL CSR/CA/`s_client`, and users/ACLs/`limits.conf`.
+  - **Weeks 3–6 → Checkpoint #2 (CKA v1.37)**: `kubeadm init`/HA node prep (`SystemdCgroup`), CNI/CSI/CRI, CoreDNS `Corefile`, Ingress + **Gateway API** (TLS listeners, filters, canary splits), **Helm & Kustomize**, **CRDs & Operators**, HPA v2, PriorityClass/LimitRange/ResourceQuota, CSR user onboarding, NetworkPolicies, StorageClasses, and v1.37 upgrades.
+  - **Weeks 7–9 → Checkpoint #3 (CKS v1.37 — requires active CKA)**: RBAC, `NodeRestriction` vs `Node` authorizer, `kubectl create token`, PSA `restricted`, AppArmor (`/proc/1/attr/current` proof) & Seccomp, `kube-bench` CIS, `CiliumNetworkPolicy` & Cilium eBPF encryption, Istio `security.istio.io/v1` `STRICT` mTLS, etcd encryption (`kms` v2 / `secretbox` / `aesgcm`), `bom` CLI & Trivy SBOM/CVE auditing, `cosign`, `ValidatingAdmissionPolicy` (CEL), `ImagePolicyWebhook`, modern Falco (`falco-modern-bpf`, `override:`), and API Audit Logging.
+  - **Week 10 (Beyond the Exam)**: 3-VM `kubeadm` build-and-break lab, Linux kernel primitives under Kubernetes, Gateway API production deep dive, and full-stack capstone.
+- **Official Exam Blueprints, Terminal Workflow & Production Internals**:
+  - Exact official domain weights (including CKS Cluster Setup 15% / System Hardening 10%), `base → ssh <host> → exit` exam workflow, allowed documentation policy, and deep-dive architecture cards (API request pipeline, Linux namespaces/cgroups v2/`KUBE-SVC`, kubeadm PKI certificate map, etcd Raft quorum, and ecosystem caveats).
+- **43 Deep-Dive Playbooks & Copyable YAML Guides** (13 LFCS · 15 CKA · 15 CKS) with one-click copy, under-the-hood context, and exam traps.
+- **24 Hands-On Performance-Based Drills** (9 LFCS · 8 CKA · 7 CKS) with time targets, hints, full solutions, verification commands, and completion tracking.
+- **105-Question Timed Knowledge Test** (36 LFCS · 37 CKA · 32 CKS) with **runtime shuffling of BOTH questions AND answer options A–D**, cert/length filters, weak-topic mode, and one-click mistake logging.
+- **Weak/Strong Topics Radar & Spaced-Repetition Mistake Log** (`Day 1 → Day 3 → Day 7 → Day 14 → Day 28 → Mastered`).
 
 ## Project Structure
 
 - `index.html` — Tabbed console UI (Alpine.js)
 - `style.css` — Responsive styling and dark terminal code blocks
-- `app.js` — Progress tracking, filtering, quiz engine, clipboard copy, and persistence
-- `data/blueprints.js` — Official LFCS, CKA, and CKS exam blueprints & terminal speed toolkit
+- `app.js` — Progress tracking, filtering, option-shuffled quiz engine, clipboard copy, and persistence
+- `data/blueprints.js` — Official LFCS, CKA, and CKS exam blueprints, speed toolkit & production internals
 - `data/curriculum.js` — 10-week study roadmap (70 enriched tasks)
-- `data/playbooks.js` — 29 deep-dive CLI & YAML playbooks
-- `data/labs.js` — 18 hands-on performance-based exam drills
-- `data/quizzes.js` — 79 scenario and command questions
+- `data/playbooks.js` — 43 deep-dive CLI & YAML playbooks
+- `data/labs.js` — 24 hands-on performance-based exam drills
+- `data/quizzes.js` — 105 scenario and command questions
 
 ## Run Locally
 
@@ -46,11 +43,10 @@ No build step or backend required — opens directly via `index.html` or deploys
 
 ## Data Persistence & Backup
 
-All roadmap progress, completed hands-on drills, quiz history, and mistake log entries are stored in browser `localStorage` under the key `lf-cka-cks-tracker-v1` (fully backward-compatible with v1 progress data). Use **Export JSON** / **Import JSON** in the header to back up or move progress between devices.
+Progress, completed drills, quiz stats, and mistake logs persist in `localStorage` under `lf-cka-cks-tracker-v1` (backward-compatible with v1 backups). Use **Export JSON** / **Import JSON** in the header to back up or transfer state.
 
 ## GitHub Pages Deployment
 
-1. Open your repository on GitHub.
-2. Go to **Settings → Pages**.
-3. Under **Build and deployment**, set Source to **GitHub Actions**.
-4. Push to `main` or `master` — `.github/workflows/deploy-pages.yml` deploys automatically.
+1. Open your repository on GitHub → **Settings → Pages**.
+2. Under **Build and deployment**, set Source to **GitHub Actions**.
+3. Push to `main` or `master` — `.github/workflows/deploy-pages.yml` deploys automatically.

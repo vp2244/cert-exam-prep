@@ -1,67 +1,87 @@
 window.EXAM_DATA = window.EXAM_DATA || {};
 
 window.EXAM_DATA.quizBank = [
-  // ==================== ORIGINAL q1-q24 (PRESERVED IDs + ENRICHED) ====================
+  // ==================== LEGACY q1-q24 (PRESERVED IDs, UPGRADED DISTRACTORS) ====================
   {
     id: "q1",
     cert: "LFCS",
     topic: "Linux Storage",
-    prompt: "Which command checks inode usage for /var?",
-    options: ["df -h /var", "df -i /var", "du -sh /var", "lsblk /var"],
+    prompt: "Which command checks inode usage for `/var`?",
+    options: ["df -h /var", "df -i /var", "du -sh /var", "lsblk -f /var"],
     answer: 1,
-    explain: "`df -i` reports inode usage. Inode exhaustion causes 'No space left on device' errors even when `df -h` shows plenty of free block space."
+    explain: "`df -i` reports inode usage. Inode exhaustion causes 'No space left on device' errors even when `df -h` shows free block capacity."
   },
   {
     id: "q2",
     cert: "LFCS",
-    topic: "Linux systemd",
-    prompt: "Fastest first check for a failed systemd service?",
-    options: ["reboot", "journalctl -xe", "systemctl status <unit>", "rm -rf /var/log/*"],
+    topic: "Linux Operations",
+    prompt: "Fastest first check to inspect a failed systemd service's state, exit code, and recent log lines?",
+    options: ["systemctl daemon-reload", "journalctl -b --no-pager", "systemctl status <unit>", "systemctl list-unit-files"],
     answer: 2,
-    explain: "`systemctl status <unit>` immediately reveals unit state, PID, exit code, and recent log lines in one shot."
+    explain: "`systemctl status <unit>` immediately reveals Active/Loaded state, MainPID, exit code, and the last several journal lines."
   },
   {
     id: "q3",
     cert: "CKA",
-    topic: "Services & Networking",
-    prompt: "A Service has no endpoints (`<none>`). What is the most likely first thing to inspect?",
-    options: ["kube-apiserver logs", "Service selector vs Pod labels and readiness status", "etcd restore", "node reboot"],
-    answer: 1,
-    explain: "Endpoints/EndpointSlices only populate for Pods whose labels match the Service `spec.selector` AND whose `readinessProbe` is passing."
+    topic: "Troubleshooting",
+    prompt: "A Service shows `<none>` in `kubectl get endpoints <svc>`. What is the most likely root cause to inspect first?",
+    options: [
+      "The Service `spec.selector` does not match Pod labels, or backing Pods are failing their `readinessProbe`",
+      "CoreDNS pods are missing a `ClusterRoleBinding`",
+      "The cluster CNI CIDR overlaps with the node subnet",
+      "The Deployment lacks a `PodDisruptionBudget`"
+    ],
+    answer: 0,
+    explain: "Endpoints/EndpointSlices only populate for Pods whose labels match `spec.selector` AND whose `readinessProbe` is currently passing."
   },
   {
     id: "q4",
     cert: "CKA",
-    topic: "Workloads & Scheduling",
-    prompt: "A Pod stuck in `Pending` is most often diagnosed first with:",
-    options: ["kubectl describe pod <name>", "kubectl delete pod <name>", "journalctl -u kubelet on control-plane", "docker ps"],
-    answer: 0,
-    explain: "`kubectl describe pod` displays the exact `FailedScheduling` event (insufficient CPU/RAM, untolerated taints, affinity mismatch, or unbound PVC)."
+    topic: "Troubleshooting",
+    prompt: "A Pod is stuck in `Pending`. Which command immediately exposes the scheduler's `FailedScheduling` reason?",
+    options: [
+      "kubectl logs <pod> --previous",
+      "kubectl exec <pod> -- dmesg",
+      "kubectl top pod <pod>",
+      "kubectl describe pod <pod>"
+    ],
+    answer: 3,
+    explain: "`kubectl describe pod` shows the Events table where `kube-scheduler` logs exact causes (insufficient CPU/RAM, untolerated taints, affinity conflict, or unbound PVC)."
   },
   {
     id: "q5",
     cert: "CKA",
     topic: "Workloads & Scheduling",
-    prompt: "Which Kubernetes workload controller natively manages rolling updates and revision rollbacks?",
+    prompt: "Which Kubernetes workload controller natively manages ReplicaSets, rolling updates, and revision rollbacks?",
     options: ["ReplicaSet", "DaemonSet", "Deployment", "Job"],
     answer: 2,
-    explain: "Deployments declaratively manage ReplicaSets and provide `kubectl rollout status/history/undo` controls."
+    explain: "Deployments declaratively manage ReplicaSets and provide `kubectl rollout status/history/pause/resume/undo` controls."
   },
   {
     id: "q6",
     cert: "CKS",
-    topic: "RBAC & Hardening",
-    prompt: "Which command tests whether a user or ServiceAccount is authorized to perform a Kubernetes API action?",
-    options: ["kubectl who-can", "kubectl auth can-i", "kubectl get roles --test", "kubectl describe sa --verify"],
+    topic: "Cluster Hardening",
+    prompt: "Which command evaluates whether a specific ServiceAccount is authorized to perform a Kubernetes API verb on a resource?",
+    options: [
+      "kubectl auth reconcile --as=system:serviceaccount:<ns>:<sa>",
+      "kubectl auth can-i <verb> <resource> --as=system:serviceaccount:<ns>:<sa>",
+      "kubectl describe rolebinding --verify-sa",
+      "kubectl get subjectaccessreview <sa>"
+    ],
     answer: 1,
-    explain: "`kubectl auth can-i <verb> <resource> --as=system:serviceaccount:<ns>:<sa>` evaluates real RBAC rules directly via SubjectAccessReview."
+    explain: "`kubectl auth can-i` submits a SubjectAccessReview to the API server and evaluates real RBAC rules for the impersonated identity."
   },
   {
     id: "q7",
     cert: "LFCS",
     topic: "Linux Storage",
     prompt: "Why pass `-x` (`--one-file-system`) to `du` when investigating a full `/var` partition?",
-    options: ["Exclude hidden dotfiles", "Use exact 512-byte block sizes", "Stay on the same filesystem without crossing mount points", "Enable extended attributes"],
+    options: [
+      "To exclude hidden dotfiles and symlinks",
+      "To report exact 512-byte blocks instead of human units",
+      "To stay on the same filesystem without crossing into separate mount points",
+      "To include extended POSIX ACL metadata"
+    ],
     answer: 2,
     explain: "`-x` prevents `du` from descending into separate mounted filesystems (like `/var/lib/kubelet` or NFS mounts) so you isolate what actually consumes `/var`."
   },
@@ -69,275 +89,375 @@ window.EXAM_DATA.quizBank = [
     id: "q8",
     cert: "CKA",
     topic: "Troubleshooting",
-    prompt: "A Pod is in `CrashLoopBackOff`. Which command shows stderr from the container instance that just crashed?",
-    options: ["kubectl logs <pod> --previous", "kubectl drain node", "kubectl cordon node", "kubeadm upgrade"],
+    prompt: "A Pod is in `CrashLoopBackOff`. Which command retrieves stdout/stderr from the container instance that just died?",
+    options: [
+      "kubectl logs <pod> --previous",
+      "kubectl describe pod <pod> --logs",
+      "kubectl attach <pod> --terminated",
+      "kubectl events --for=pod/<pod> --stdout"
+    ],
     answer: 0,
-    explain: "`--previous` (`-p`) retrieves logs from the previous terminated container instance, where the fatal crash error is usually recorded."
+    explain: "`--previous` (`-p`) fetches logs from the previous terminated container instance, where the fatal crash error is usually printed."
   },
   {
     id: "q9",
     cert: "CKA",
     topic: "Services & Networking",
-    prompt: "A Kubernetes `NetworkPolicy` applies traffic controls primarily at which scope?",
-    options: ["Cluster-wide CoreDNS forwarding", "Selected Pods inside the policy's namespace", "Host SSH access on nodes only", "Control plane static pods only"],
+    prompt: "A standard Kubernetes `NetworkPolicy` enforces traffic rules at which scope?",
+    options: [
+      "Cluster-wide across all namespaces simultaneously",
+      "Selected Pods inside the NetworkPolicy's own namespace",
+      "Host-level SSH and kubelet ports on worker nodes",
+      "L7 HTTP paths and headers on Ingress controllers"
+    ],
     answer: 1,
-    explain: "NetworkPolicies are namespace-scoped and apply Ingress/Egress rules to Pods matched by `spec.podSelector` (enforced by a compliant CNI such as Calico or Cilium)."
+    explain: "Standard Kubernetes `NetworkPolicy` is namespace-scoped and operates at L3/L4 for Pods matched by `spec.podSelector` (enforced by a compliant CNI like Calico or Cilium)."
   },
   {
     id: "q10",
     cert: "LFCS",
     topic: "Linux Storage",
     prompt: "Best quick verification command pair after cleaning up a full `/var` disk?",
-    options: ["du -sh / && reboot", "df -h /var && systemctl --failed", "lsblk && ip route", "chmod && chown"],
-    answer: 1,
-    explain: "`df -h /var` confirms blocks were actually reclaimed (not held by open descriptors), and `systemctl --failed` shows if any crashed daemons still need restarting."
+    options: [
+      "du -sh /var && sync",
+      "lsblk -f && blkid",
+      "df -h /var && systemctl --failed",
+      "mount -a && free -h"
+    ],
+    answer: 2,
+    explain: "`df -h /var` confirms blocks were actually reclaimed (not held by deleted-open descriptors), and `systemctl --failed` shows if any daemons crashed while disk was full."
   },
   {
     id: "q11",
     cert: "CKA",
-    topic: "Storage",
-    prompt: "A PersistentVolumeClaim stays `Pending`. What should you inspect first?",
-    options: ["ServiceAccount token", "StorageClass match, PV availability, and volumeBindingMode", "Deployment rollout strategy", "CoreDNS ConfigMap"],
+    topic: "Troubleshooting",
+    prompt: "A PersistentVolumeClaim stays `Pending` indefinitely. Which combination of factors should you inspect first in `kubectl describe pvc`?",
+    options: [
+      "ServiceAccount token audience and RBAC bindings",
+      "StorageClass match, PV capacity/accessModes, provisioner health, and `volumeBindingMode`",
+      "Deployment `maxUnavailable` and `revisionHistoryLimit`",
+      "CoreDNS `Corefile` forwarders and `ndots`"
+    ],
     answer: 1,
-    explain: "Check `kubectl describe pvc` — common causes are mismatched `storageClassName`/`accessModes`, insufficient PV capacity, or `WaitForFirstConsumer` waiting for a Pod."
+    explain: "Unbound PVCs are typically caused by mismatched `storageClassName`/`accessModes`, insufficient PV capacity, a broken CSI provisioner, or `WaitForFirstConsumer` waiting for a Pod."
   },
   {
     id: "q12",
     cert: "CKS",
-    topic: "RBAC & Hardening",
-    prompt: "Least-privilege authorization for API identities in Kubernetes is primarily enforced by:",
-    options: ["DaemonSets", "RBAC Roles, ClusterRoles, and Bindings", "HorizontalPodAutoscaler", "CoreDNS"],
-    answer: 1,
+    topic: "Cluster Hardening",
+    prompt: "Least-privilege API authorization for users and ServiceAccounts in Kubernetes is primarily enforced by:",
+    options: [
+      "Pod Security Admission labels",
+      "NetworkPolicies and CiliumNetworkPolicies",
+      "LimitRanges and ResourceQuotas",
+      "RBAC Roles, ClusterRoles, and Bindings"
+    ],
+    answer: 3,
     explain: "RBAC is strictly additive — bind only the exact verbs, API groups, resources, and `resourceNames` each identity requires."
   },
   {
     id: "q13",
     cert: "CKA",
-    topic: "Workloads & Scheduling",
-    prompt: "A Pod stays `Pending` with `0/3 nodes are available: 3 Insufficient cpu`. Best response?",
-    options: ["Right-size the container CPU requests or add node capacity", "Delete the namespace", "Restart kubelet on control plane", "Cordon every node"],
+    topic: "Troubleshooting",
+    prompt: "A Pod stays `Pending` with event `0/3 nodes are available: 3 Insufficient cpu`. What is `kube-scheduler` comparing against node allocatable CPU?",
+    options: [
+      "The Pod's `resources.requests.cpu` (sum of container requests)",
+      "The Pod's `resources.limits.cpu`",
+      "Live CPU utilization reported by `metrics-server`",
+      "The namespace `ResourceQuota` hard limit"
+    ],
     answer: 0,
-    explain: "`kube-scheduler` matches Pod `resources.requests` (not limits or live usage) against node allocatable capacity."
+    explain: "`kube-scheduler` matches Pod `resources.requests` (not limits or live CPU usage) against each node's unallocated capacity."
   },
   {
     id: "q14",
     cert: "CKA",
     topic: "Workloads & Scheduling",
     prompt: "A node taint `env=prod:NoSchedule` prevents new Pods from scheduling there unless the Pod defines:",
-    options: ["A matching toleration", "A higher PriorityClass", "A readinessProbe", "A ServiceAccount token"],
-    answer: 0,
-    explain: "A matching toleration permits scheduling onto the tainted node, though it does not guarantee placement there without nodeSelector/nodeAffinity."
+    options: [
+      "A matching `nodeSelector` label `env: prod`",
+      "A higher `PriorityClass` value",
+      "A matching `toleration` for key `env`, value `prod`, effect `NoSchedule`",
+      "A `PodDisruptionBudget` with `minAvailable: 1`"
+    ],
+    answer: 2,
+    explain: "A matching toleration permits scheduling onto the tainted node (though you must pair it with `nodeSelector`/`nodeAffinity` if you want to attract Pods exclusively there)."
   },
   {
     id: "q15",
     cert: "CKA",
     topic: "Storage",
-    prompt: "Which PersistentVolume `reclaimPolicy` preserves underlying data after its bound PVC is deleted?",
-    options: ["Delete", "Retain", "Recycle", "Expire"],
+    prompt: "Which PersistentVolume `reclaimPolicy` preserves underlying storage data after its bound PVC is deleted?",
+    options: ["Delete", "Retain", "WaitForFirstConsumer", "Immediate"],
     answer: 1,
     explain: "`Retain` keeps the backing volume and transitions the PV to `Released` status for manual data recovery or reclamation."
   },
   {
     id: "q16",
     cert: "CKA",
-    topic: "Services & Networking",
-    prompt: "A Pod can curl a Service by ClusterIP, but fails to resolve the Service's DNS name. First thing to check?",
-    options: ["CoreDNS pods, kube-dns Service, and /etc/resolv.conf", "Node disk usage", "kubelet client certificate expiry", "etcd snapshot size"],
-    answer: 0,
-    explain: "Working IP connectivity with broken hostname resolution isolates the fault to CoreDNS pods, the `kube-dns` Service/endpoints, or an Egress NetworkPolicy blocking UDP/TCP 53."
+    topic: "Troubleshooting",
+    prompt: "A Pod can curl a Service by ClusterIP, but fails to resolve `<svc>.<ns>.svc.cluster.local`. First things to inspect?",
+    options: [
+      "kube-scheduler logs and node taints",
+      "etcd peer certificates and Raft leader status",
+      "kubelet `staticPodPath` on the worker node",
+      "CoreDNS pods, `kube-dns` Service/Endpoints, `/etc/resolv.conf`, and Egress NetworkPolicies on port 53"
+    ],
+    answer: 3,
+    explain: "Working IP connectivity with failing hostname lookup isolates the issue to CoreDNS pods/Corefile, `kube-dns` endpoints, or an Egress NetworkPolicy blocking UDP/TCP 53."
   },
   {
     id: "q17",
     cert: "CKA",
-    topic: "Services & Networking",
-    prompt: "An Ingress resource is applied cleanly but routes no traffic and has no ADDRESS. What is most likely missing?",
-    options: ["A running Ingress Controller matching its ingressClassName", "A NetworkPolicy", "A StorageClass", "A PodDisruptionBudget"],
+    topic: "Troubleshooting",
+    prompt: "An Ingress resource is created without errors, but `kubectl get ing` shows no `ADDRESS` and external requests return 404/timeout. Most likely cause?",
+    options: [
+      "No running Ingress Controller matching `spec.ingressClassName`",
+      "Missing `ReferenceGrant` in the same namespace",
+      "Missing `NetworkPolicy` allowing egress to port 53",
+      "The backing Service is `ClusterIP` instead of `NodePort`"
+    ],
     answer: 0,
-    explain: "Ingress resources are purely declarative rules — an Ingress Controller (e.g., ingress-nginx) matching `spec.ingressClassName` must run to implement routing."
+    explain: "Ingress resources are purely declarative — an Ingress Controller matching `spec.ingressClassName` must run to program routing and populate `status.loadBalancer`."
   },
   {
     id: "q18",
     cert: "CKA",
     topic: "Cluster Architecture",
-    prompt: "Which command saves a consistent backup snapshot of etcd?",
-    options: ["kubectl backup etcd", "ETCDCTL_API=3 etcdctl snapshot save <file> (with TLS flags)", "kubeadm backup etcd", "crictl snapshot etcd"],
+    prompt: "Which command saves a consistent backup snapshot of a TLS-secured etcd cluster?",
+    options: [
+      "kubectl snapshot etcd --output=/tmp/etcd.db",
+      "ETCDCTL_API=3 etcdctl snapshot save <file> --endpoints=... --cacert=... --cert=... --key=...",
+      "kubeadm etcd backup --file=/tmp/etcd.db",
+      "etcdutl snapshot save <file> --data-dir=/var/lib/etcd"
+    ],
     answer: 1,
-    explain: "`etcdctl snapshot save` connects over TLS (`--endpoints`, `--cacert`, `--cert`, `--key`) to write an atomic etcd snapshot."
+    explain: "`etcdctl snapshot save` connects to the live etcd endpoint over mTLS (`--endpoints`, `--cacert`, `--cert`, `--key`), whereas `etcdutl` performs offline `snapshot restore` and `snapshot status`."
   },
   {
     id: "q19",
     cert: "CKA",
     topic: "Cluster Architecture",
-    prompt: "What is the mandatory node order during a `kubeadm` Kubernetes cluster upgrade?",
-    options: ["Worker nodes first, then control plane", "Control plane first, then worker nodes", "All nodes simultaneously", "Upgrade kubelet first, skip kubeadm"],
-    answer: 1,
-    explain: "Kubernetes version skew forbids kubelet from being newer than kube-apiserver. Always upgrade the control plane first, then workers one by one."
+    prompt: "What is the mandatory upgrade order during a `kubeadm` minor-version upgrade (e.g., `v1.36` → `v1.37`)?",
+    options: [
+      "Worker nodes first, then control plane nodes",
+      "All `kubelet` packages first, then `kubeadm`",
+      "Control plane first (`kubeadm` → `kubeadm upgrade apply` → `kubelet`/`kubectl`), then workers one by one (`kubeadm upgrade node`)",
+      "All nodes simultaneously without draining"
+    ],
+    answer: 2,
+    explain: "Kubernetes version skew forbids `kubelet` from being newer than `kube-apiserver`. Always upgrade the control plane first, then drain/upgrade/uncordon each worker."
   },
   {
     id: "q20",
     cert: "CKA",
     topic: "Cluster Architecture",
-    prompt: "Which command reports expiration dates for all control-plane certificates managed by `kubeadm`?",
-    options: ["kubeadm certs check-expiration", "kubectl get certs -A", "openssl x509 -in /etc/kubernetes", "crictl certs"],
+    prompt: "Which command prints a table of remaining validity dates for all control-plane certificates managed by `kubeadm`?",
+    options: [
+      "kubeadm certs check-expiration",
+      "kubectl get csr --all-namespaces",
+      "crictl inspect --certs",
+      "openssl verify /etc/kubernetes/pki/*.crt"
+    ],
     answer: 0,
-    explain: "`kubeadm certs check-expiration` prints a clean table of remaining lifetime for apiserver, etcd, front-proxy, and CA certificates."
+    explain: "`kubeadm certs check-expiration` reports exact expiration dates and residual lifetimes for apiserver, etcd, front-proxy, and CA certs."
   },
   {
     id: "q21",
     cert: "CKS",
-    topic: "Pod Security & Isolation",
-    prompt: "Which Pod Security Standard profile enforces the strongest workload hardening?",
-    options: ["Privileged", "Baseline", "Restricted", "Default"],
-    answer: 2,
-    explain: "`Restricted` enforces non-root execution, `allowPrivilegeEscalation: false`, dropping ALL capabilities, and a `RuntimeDefault`/`Localhost` seccomp profile."
+    topic: "Minimize Microservice Vulnerabilities",
+    prompt: "Which Pod Security Standard profile enforces non-root execution, `allowPrivilegeEscalation: false`, dropping `ALL` capabilities, and seccomp?",
+    options: ["Privileged", "Baseline", "Hardened", "Restricted"],
+    answer: 3,
+    explain: "The three official Pod Security Standards are `Privileged`, `Baseline`, and `Restricted` — `Restricted` enforces the strongest container hardening."
   },
   {
     id: "q22",
     cert: "CKS",
     topic: "Supply Chain Security",
-    prompt: "Which practice best reduces container image supply-chain risk?",
-    options: ["Always pull the `:latest` tag", "Use minimal images pinned by SHA256 digest, scan with Trivy, and verify signatures", "Run containers as UID 0 so packages install smoothly", "Disable imagePullPolicy"],
+    prompt: "Which combination best protects a cluster against mutable tag tampering and bloated OS CVEs in container images?",
+    options: [
+      "Setting `imagePullPolicy: Always` on `:latest` tags",
+      "Multi-stage distroless builds, numeric non-root `USER`, `@sha256:` digest pinning, and CVE/signature verification",
+      "Using full `ubuntu:24.04` base images so security patches can be run via `apt` inside running pods",
+      "Disabling `readOnlyRootFilesystem` so runtime scanners can write temp files"
+    ],
     answer: 1,
-    explain: "Mutable tags like `:latest` can be silently swapped. Minimal/distroless images pinned by `@sha256:...` digest plus CVE scanning and Cosign verification lock down the supply chain."
+    explain: "Mutable tags can be silently overwritten. Multi-stage distroless images remove shells/package managers, numeric non-root `USER` satisfies `runAsNonRoot`, and `@sha256:` pins cryptographic content."
   },
   {
     id: "q23",
     cert: "CKA",
     topic: "Workloads & Scheduling",
-    prompt: "What is the core behavioral difference between a `readinessProbe` and a `livenessProbe`?",
+    prompt: "What is the behavioral difference between a failing `readinessProbe` and a failing `livenessProbe`?",
     options: [
-      "Readiness restarts containers; liveness removes endpoints",
-      "Readiness gates Service traffic eligibility; liveness restarts unhealthy containers",
-      "They perform identical actions",
-      "Liveness only applies to Jobs"
+      "Readiness restarts the container; liveness removes the Pod from Service Endpoints",
+      "Readiness removes the Pod IP from Service Endpoints without killing it; liveness restarts the container",
+      "Readiness runs only once at startup; liveness runs continuously",
+      "Liveness applies only to Deployments; readiness applies only to StatefulSets"
     ],
     answer: 1,
-    explain: "Failing a `readinessProbe` removes the Pod IP from Service Endpoints without killing it; failing a `livenessProbe` instructs kubelet to restart the container."
+    explain: "Failing `readinessProbe` gates Service traffic until the container recovers; failing `livenessProbe` tells kubelet to kill and restart the container (while `startupProbe` protects slow-starting apps)."
   },
   {
     id: "q24",
     cert: "LFCS",
     topic: "Linux Networking",
-    prompt: "Which command displays all listening TCP sockets along with numeric ports and owning PIDs/processes?",
-    options: ["ss -tlnp", "chmod -R 755", "tar -xvf", "find / -perm 777"],
-    answer: 0,
+    prompt: "Which command lists all listening TCP sockets with numeric ports and owning PIDs/process names?",
+    options: ["ip -br link show", "ss -tlnp", "lsof -i UDP", "nmcli device status"],
+    answer: 1,
     explain: "`ss -tlnp` (`-t` TCP, `-l` listening, `-n` numeric, `-p` process) is the fast modern replacement for `netstat`."
   },
 
-  // ==================== NEW LFCS QUESTIONS (q25-q44) ====================
+  // ==================== LFCS EXPANDED BANK (q25-q44 + q80-q90 = 35 LFCS TOTAL) ====================
   {
     id: "q25",
     cert: "LFCS",
     topic: "Linux Storage",
-    prompt: "Which single command extends an LVM Logical Volume by 2 GiB AND automatically grows its mounted XFS or ext4 filesystem online?",
-    options: ["lvextend -L +2G /dev/vg0/lv0", "lvextend -r -L +2G /dev/vg0/lv0", "vgextend -r +2G vg0", "mkfs.xfs -r /dev/vg0/lv0"],
-    answer: 1,
-    explain: "The `-r` (`--resizefs`) flag tells `lvextend` to invoke `xfs_growfs` or `resize2fs` automatically right after growing the block device."
+    prompt: "Which single command extends an LVM Logical Volume by 2 GiB AND grows its mounted XFS or ext4 filesystem online?",
+    options: [
+      "lvextend -L +2G /dev/vg0/lv0",
+      "vgextend -r +2G vg0",
+      "lvextend -r -L +2G /dev/vg0/lv0",
+      "resize2fs -L +2G /dev/vg0/lv0"
+    ],
+    answer: 2,
+    explain: "The `-r` (`--resizefs`) flag instructs `lvextend` to invoke `xfs_growfs` or `resize2fs` automatically right after growing the LV."
   },
   {
     id: "q26",
     cert: "LFCS",
     topic: "Linux Storage",
     prompt: "Which statement about shrinking Linux filesystems is TRUE?",
-    options: ["XFS can be shrunk online with xfs_shrink", "XFS cannot be shrunk; ext4 can only be shrunk offline after unmounting and running e2fsck -f", "Both XFS and ext4 can be shrunk while mounted", "LVM prevents resizing ext4 entirely"],
+    options: [
+      "XFS can be shrunk online using `xfs_growfs -D`",
+      "XFS cannot be shrunk; ext4 can only be shrunk offline after unmounting and running `e2fsck -f`",
+      "Both XFS and ext4 can be shrunk safely while mounted read-write",
+      "ext4 cannot be shrunk once placed on an LVM Logical Volume"
+    ],
     answer: 1,
-    explain: "XFS supports online expansion ONLY — shrinking an XFS volume requires backup, recreate smaller, and restore. ext4 can shrink offline."
+    explain: "XFS supports online expansion ONLY — shrinking requires backup, recreate smaller, and restore. ext4 supports offline shrinking after `e2fsck -f`."
   },
   {
     id: "q27",
     cert: "LFCS",
     topic: "Linux Storage",
-    prompt: "After editing `/etc/fstab`, which command safely tests mounting all entries before rebooting so you don't break system startup?",
-    options: ["reboot --test", "findmnt --verify && mount -a", "fsck -y /", "blkid --reload"],
-    answer: 1,
-    explain: "`findmnt --verify` checks `/etc/fstab` syntax/UUID validity and `mount -a` attempts to mount every entry immediately while you still have a live shell."
+    prompt: "After editing `/etc/fstab`, which command pair safely validates syntax and mounts all entries before rebooting?",
+    options: [
+      "findmnt --verify && mount -a",
+      "blkid --reload && lsblk",
+      "systemctl daemon-reload && swapon -a",
+      "e2fsck -n /etc/fstab && mount -o remount /"
+    ],
+    answer: 0,
+    explain: "`findmnt --verify` catches fstab syntax/UUID issues and `mount -a` tests mounting immediately while you still have a live shell."
   },
   {
     id: "q28",
     cert: "LFCS",
     topic: "Linux Storage",
-    prompt: "`df -h /var` shows 100% full, yet `du -xhd1 /var` only accounts for 30% of the disk. What is the classic cause and command to spot it?",
-    options: ["Corrupt MBR; run fdisk -l", "Deleted large files still held open by running processes; run `lsof +L1`", "Too many symlinks; run ln -s", "Swap is full; run free -h"],
-    answer: 1,
-    explain: "Unlinked files with open file descriptors (`link count = 0`) don't appear in `du` directory traversals, but their blocks remain allocated until the process closes the descriptor (`lsof +L1`)."
+    prompt: "`df -h /var` shows 100% full, yet `du -xhd1 /var` only accounts for 30% of the disk. What is the classic cause and diagnostic command?",
+    options: [
+      "A corrupt XFS superblock; run `xfs_repair /var` while mounted",
+      "Reserved root blocks at 5%; run `tune2fs -l`",
+      "Exhausted swap space; run `swapon --show`",
+      "Deleted large files still held open by running processes; run `lsof +L1`"
+    ],
+    answer: 3,
+    explain: "Unlinked files with open file descriptors (`link count = 0`) disappear from `du` directory walks, but their blocks remain allocated until the owning process closes them (`lsof +L1`)."
   },
   {
     id: "q29",
     cert: "LFCS",
     topic: "Linux Storage",
-    prompt: "Which mount option should you add to an NFS entry in `/etc/fstab` so the OS waits for networking before attempting to mount at boot?",
-    options: ["noexec", "_netdev", "sync", "ro"],
+    prompt: "Which `/etc/fstab` mount option ensures the OS waits for network interfaces to come up before mounting an NFS or CIFS share at boot?",
+    options: ["noauto", "_netdev", "nofail_net", "async"],
     answer: 1,
-    explain: "`_netdev` tells systemd/mount that the filesystem resides on a device requiring network access, preventing boot hangs."
+    explain: "`_netdev` tells systemd/mount that the filesystem requires network connectivity, preventing boot hangs."
   },
   {
     id: "q30",
     cert: "LFCS",
     topic: "Linux Users & Permissions",
     prompt: "What happens if you run `usermod -G docker alice` instead of `usermod -aG docker alice`?",
-    options: ["Nothing different; -a is optional", "Alice is REMOVED from all her existing supplementary groups except `docker`", "Alice's primary group becomes `docker`", "The command fails with a syntax error"],
-    answer: 1,
-    explain: "Without `-a` (`--append`), `usermod -G` replaces the user's entire supplementary group list — a classic trap that can accidentally strip sudo/wheel access!"
+    options: [
+      "Alice is REMOVED from all her existing supplementary groups except `docker`",
+      "Nothing different; `-a` is implied whenever `-G` is passed",
+      "Alice's primary group (`-g`) is changed to `docker`",
+      "The command fails unless `alice` is logged out"
+    ],
+    answer: 0,
+    explain: "Without `-a` (`--append`), `usermod -G` replaces the user's entire supplementary group list — easily stripping `sudo`/`wheel` access!"
   },
   {
     id: "q31",
     cert: "LFCS",
     topic: "Linux Users & Permissions",
-    prompt: "What does setting `chmod 2770 /srv/team` (the SGID bit `2`) do on a shared directory?",
-    options: ["Allows any user to execute files as root", "Forces newly created files inside `/srv/team` to inherit the directory's group owner", "Prevents anyone from deleting files they don't own", "Makes the directory read-only"],
-    answer: 1,
-    explain: "SGID (`2xxx`) on a directory sets group inheritance for new files/subdirs. Sticky bit (`1xxx`) prevents deleting others' files; SUID (`4xxx`) runs binaries as the file owner."
+    prompt: "What does setting `chmod 2770 /srv/team` (SGID bit `2`) enforce on a shared directory?",
+    options: [
+      "Executes scripts inside `/srv/team` with root privileges",
+      "Prevents users from deleting files owned by other group members",
+      "Forces newly created files inside `/srv/team` to inherit the directory's group owner",
+      "Automatically grants POSIX ACL read access to all users"
+    ],
+    answer: 2,
+    explain: "SGID (`2xxx`) on a directory enforces group inheritance on new children. Sticky bit (`1xxx`, like `/tmp`) blocks deleting others' files; SUID (`4xxx`) runs binaries as the file owner."
   },
   {
     id: "q32",
     cert: "LFCS",
     topic: "Linux Users & Permissions",
-    prompt: "How do you grant user `bob` read+execute access on `/srv/ops` AND ensure all future files created inside also inherit that ACL?",
+    prompt: "How do you grant user `bob` read+execute access on `/srv/ops` AND ensure all future files created inside inherit that ACL?",
     options: [
-      "chmod u+rx /srv/ops",
+      "setfacl -R -m u:bob:rx /srv/ops",
       "setfacl -m u:bob:rx /srv/ops && setfacl -d -m u:bob:rx /srv/ops",
-      "chown bob /srv/ops",
-      "usermod -aG bob /srv/ops"
+      "chmod g+rx /srv/ops && chgrp bob /srv/ops",
+      "umask 027 /srv/ops"
     ],
     answer: 1,
-    explain: "`setfacl -m` modifies the access ACL on the directory itself, while `-d` (`--default`) sets the default ACL inherited by newly created children."
+    explain: "`setfacl -m` sets the access ACL on existing `/srv/ops`, while `-d` (`--default`) sets the default ACL inherited by newly created files/subdirectories."
   },
   {
     id: "q33",
     cert: "LFCS",
     topic: "Linux Users & Permissions",
     prompt: "Why should you always use `visudo -f /etc/sudoers.d/<file>` rather than editing `/etc/sudoers` directly with `vim`?",
-    options: ["visudo automatically encrypts the file", "visudo validates syntax before saving so a typo cannot break sudo access", "vim cannot open files in /etc", "visudo automatically adds NOPASSWD"],
+    options: [
+      "visudo automatically sets SELinux contexts on drop-ins",
+      "visudo checks syntax before installing the file so a typo cannot lock out `sudo`",
+      "vim cannot save files with `0440` permissions",
+      "visudo reloads `sshd` automatically"
+    ],
     answer: 1,
-    explain: "A single syntax error in sudoers completely breaks `sudo` for everyone on the system. `visudo` parses and validates the file before installing it."
+    explain: "A single syntax error in `/etc/sudoers` breaks `sudo` for everyone. `visudo` validates syntax before writing."
   },
   {
     id: "q34",
     cert: "LFCS",
-    topic: "Linux systemd",
-    prompt: "What is the safest, update-proof way to override `Restart=always` for a package-managed systemd unit like `nginx.service`?",
+    topic: "Linux Operations",
+    prompt: "What is the update-safe way to override `Restart=always` for a package-managed systemd service like `nginx.service`?",
     options: [
-      "Edit /usr/lib/systemd/system/nginx.service directly",
-      "Run `systemctl edit nginx.service` to create a drop-in override in /etc/systemd/system/nginx.service.d/override.conf",
-      "Add a cron job to restart nginx every minute",
-      "Modify /etc/inittab"
+      "Edit `/usr/lib/systemd/system/nginx.service` and run `systemctl reload nginx`",
+      "Copy `/usr/lib/systemd/system/nginx.service` to `/run/systemd/system/`",
+      "Run `systemctl edit nginx.service` to write a drop-in in `/etc/systemd/system/nginx.service.d/override.conf`",
+      "Add `Restart=always` to `/etc/default/nginx`"
     ],
-    answer: 1,
-    explain: "Vendor units in `/usr/lib/systemd/system/` get overwritten during package updates. Drop-in overrides under `/etc/systemd/system/<unit>.d/` persist safely across upgrades."
+    answer: 2,
+    explain: "Vendor units in `/usr/lib/systemd/system/` are overwritten by package updates, and `/run` is wiped on reboot. Drop-ins under `/etc/systemd/system/<unit>.d/` persist cleanly."
   },
   {
     id: "q35",
     cert: "LFCS",
     topic: "Linux Operations",
-    prompt: "How do you enable `net.ipv4.ip_forward = 1` so it applies immediately AND survives a reboot?",
+    prompt: "How do you enable `net.ipv4.ip_forward = 1` so it takes effect immediately AND survives reboot?",
     options: [
       "Run `sysctl -w net.ipv4.ip_forward=1` only",
+      "Write `1` to `/proc/sys/net/ipv4/ip_forward` only",
       "Write `net.ipv4.ip_forward = 1` to `/etc/sysctl.d/99-forward.conf` and run `sysctl --system`",
-      "Run `echo 1 > /proc/sys/net/ipv4/ip_forward` only",
-      "Edit `/etc/hosts`"
+      "Add `ip_forward=1` to `/etc/modules-load.d/net.conf`"
     ],
-    answer: 1,
-    explain: "`sysctl -w` and writing to `/proc/sys/` are ephemeral. Persisting to `/etc/sysctl.d/*.conf` and loading with `sysctl --system` applies both now and across reboots."
+    answer: 2,
+    explain: "`sysctl -w` and `/proc/sys/` edits are ephemeral. Persisting in `/etc/sysctl.d/*.conf` + running `sysctl --system` applies both now and across reboots."
   },
   {
     id: "q36",
@@ -345,101 +465,101 @@ window.EXAM_DATA.quizBank = [
     topic: "Linux Operations",
     prompt: "You moved (`mv`) an HTML file from `/root/` into `/var/www/html/`, and Apache returns `403 Forbidden` despite `644` permissions on an SELinux-enforcing host. Why, and how do you fix it?",
     options: [
-      "SELinux requires `chmod 777` on all web files",
-      "`mv` preserved the source `admin_home_t` SELinux context; run `restorecon -Rv /var/www/html`",
-      "Apache cannot read files created by root",
-      "Run `systemctl disable firewalld`"
+      "`mv` preserved the source `admin_home_t` SELinux label; run `restorecon -Rv /var/www/html`",
+      "Apache requires `chmod 755` on HTML files under SELinux",
+      "SELinux blocks files owned by `root`; `chown apache` fixes the context",
+      "Run `setsebool -P httpd_enable_homedirs on`"
     ],
-    answer: 1,
-    explain: "`mv` retains the file's original SELinux label (`admin_home_t`), which `httpd_t` is blocked from reading. `restorecon` resets files to the default policy label for `/var/www/html` (`httpd_sys_content_t`)."
+    answer: 0,
+    explain: "`mv` retains the file's original SELinux context (`admin_home_t`), which `httpd_t` cannot read. `restorecon` resets labels to `/var/www/html`'s policy default (`httpd_sys_content_t`)."
   },
   {
     id: "q37",
     cert: "LFCS",
     topic: "Linux Networking",
-    prompt: "Why might `getent hosts api.internal` resolve an IP while `dig api.internal` returns NXDOMAIN?",
+    prompt: "Why might `getent hosts api.internal` resolve an IP while `dig api.internal` returns `NXDOMAIN`?",
     options: [
-      "`dig` only queries IPv6",
+      "`dig` only queries AAAA (IPv6) records by default",
+      "`getent` queries cached DNS records from `systemd-resolved` while `dig` bypasses cache",
       "`getent` honors `/etc/nsswitch.conf` (checking `/etc/hosts` first), whereas `dig` queries DNS servers directly",
-      "`dig` caches old failures forever",
-      "`getent` ignores `/etc/hosts`"
+      "`dig` ignores `/etc/resolv.conf`"
     ],
-    answer: 1,
-    explain: "`dig` and `nslookup` bypass `/etc/hosts` and talk straight to DNS servers in `/etc/resolv.conf`. `getent hosts` uses the OS libc resolver configured in `/etc/nsswitch.conf`."
+    answer: 2,
+    explain: "`dig` and `nslookup` talk directly to DNS resolvers and skip `/etc/hosts`. `getent hosts` uses the OS libc resolver configured in `/etc/nsswitch.conf`."
   },
   {
     id: "q38",
     cert: "LFCS",
     topic: "Linux Networking",
-    prompt: "You ran `firewall-cmd --permanent --add-port=8080/tcp`, yet external traffic to port 8080 is still blocked. Why?",
+    prompt: "You ran `firewall-cmd --permanent --add-port=8888/tcp`, yet incoming connections to port 8888 are still rejected. Why?",
     options: [
-      "firewalld doesn't support TCP 8080",
-      "`--permanent` writes to disk config only; you must run `firewall-cmd --reload` to activate it in runtime",
-      "You must reboot the host to apply firewalld rules",
-      "Port 8080 requires UDP instead of TCP"
+      "`firewalld` requires adding the port to both `public` and `trusted` zones",
+      "`--permanent` updates disk config only; you must run `firewall-cmd --reload` to activate it in runtime",
+      "Port 8888 requires `--add-rich-rule` instead of `--add-port`",
+      "`firewalld` only applies permanent rules after reboot"
     ],
     answer: 1,
-    explain: "In `firewalld`, `--permanent` updates persistent XML rules without touching the live nftables ruleset until `firewall-cmd --reload` is executed."
+    explain: "In `firewalld`, `--permanent` writes to persistent XML without touching the active nftables ruleset until `firewall-cmd --reload` runs."
   },
   {
     id: "q39",
     cert: "LFCS",
     topic: "Linux Networking",
-    prompt: "Before reloading `sshd` after hardening `/etc/ssh/sshd_config`, which command prevents accidentally locking yourself out with a syntax error?",
-    options: ["ssh-keygen -t", "sshd -t", "systemctl mask sshd", "ip link check"],
-    answer: 1,
-    explain: "`sshd -t` parses and tests the SSH daemon configuration and exits non-zero with exact line numbers if any directive is invalid."
+    prompt: "Before reloading `sshd` after editing `/etc/ssh/sshd_config.d/99-hardening.conf`, which command verifies syntax so you don't break SSH?",
+    options: ["ssh-keygen -t", "systemctl verify sshd", "sshd -t", "ssh -G localhost"],
+    answer: 2,
+    explain: "`sshd -t` parses the full SSH daemon configuration and reports any invalid directive or line number before you reload."
   },
   {
     id: "q40",
     cert: "LFCS",
     topic: "Linux Operations",
-    prompt: "What is the difference between `kill -15 <pid>` (SIGTERM) and `kill -9 <pid>` (SIGKILL)?",
+    prompt: "What is the key difference between `kill -15 <pid>` (SIGTERM) and `kill -9 <pid>` (SIGKILL)?",
     options: [
-      "SIGTERM cannot stop processes; SIGKILL only reloads configs",
-      "SIGTERM asks the process to shut down gracefully (can be caught/handled); SIGKILL is enforced immediately by the kernel and cannot be caught",
-      "SIGKILL flushes disk buffers first; SIGTERM kills child processes only",
-      "They are identical"
+      "SIGTERM asks the process to shut down cleanly (can be caught/handled); SIGKILL is enforced immediately by the kernel and cannot be caught",
+      "SIGTERM only reloads config files; SIGKILL flushes open disk buffers",
+      "SIGKILL stops child processes first; SIGTERM kills the process group",
+      "SIGTERM requires root privileges; SIGKILL does not"
     ],
-    answer: 1,
-    explain: "Always try SIGTERM (default signal 15) first so databases/apps can flush writes and close sockets cleanly; reserve SIGKILL (9) for hung processes."
+    answer: 0,
+    explain: "Always try SIGTERM (15) first so daemons flush state and close sockets cleanly; reserve SIGKILL (9) for unresponsive processes."
   },
   {
     id: "q41",
     cert: "LFCS",
     topic: "Linux Networking",
-    prompt: "Which command verifies active NTP time synchronization sources and clock offset on a modern Linux system using Chrony?",
-    options: ["chronyc sources -v", "ntpdate --status", "date --sync", "hwclock --sources"],
-    answer: 0,
-    explain: "`chronyc sources -v` (and `chronyc tracking`) shows upstream NTP peers, stratum, reachability, and exact offset."
+    prompt: "Which command shows active upstream NTP peers, stratum, reachability, and clock offset on a Chrony-managed Linux host?",
+    options: ["timedatectl --peers", "chronyc sources -v", "hwclock --show", "ntpstat --verbose"],
+    answer: 1,
+    explain: "`chronyc sources -v` (and `chronyc tracking`) inspects Chrony's upstream NTP sources and sync health."
   },
   {
     id: "q42",
     cert: "LFCS",
     topic: "Linux Essential Commands",
-    prompt: "Which `openssl` command prints the subject, issuer, and validity dates of an X.509 certificate file `server.crt`?",
+    prompt: "Which command inspects the subject, issuer, and expiration dates of a live remote HTTPS server's certificate (with SNI)?",
     options: [
-      "openssl verify -dates server.crt",
-      "openssl x509 -in server.crt -noout -subject -issuer -dates",
-      "openssl req -text server.crt",
-      "openssl rsa -in server.crt -dates"
+      "openssl x509 -connect app.local:443 -dates",
+      "openssl verify -servername app.local https://app.local",
+      "curl --cert-dates https://app.local",
+      "echo | openssl s_client -connect app.local:443 -servername app.local 2>/dev/null | openssl x509 -noout -subject -issuer -dates"
     ],
-    answer: 1,
-    explain: "`openssl x509 -in <file> -noout -subject -issuer -dates` inspects X.509 certificates without printing the base64 PEM body."
+    answer: 3,
+    explain: "`openssl s_client -connect host:443 -servername host` performs the TLS handshake with SNI and pipes the returned PEM cert into `openssl x509`."
   },
   {
     id: "q43",
     cert: "LFCS",
     topic: "Linux Storage",
-    prompt: "What are the required steps and permissions to activate a new swap file `/swapfile`?",
+    prompt: "What are the required permissions and commands to activate a new swap file `/swapfile`?",
     options: [
-      "mkfs.swap /swapfile && mount /swapfile",
+      "chmod 644 /swapfile && mkfs.swap /swapfile && mount -a",
       "chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile",
-      "chmod 777 /swapfile && swapon /swapfile",
-      "lvcreate --swap /swapfile"
+      "chmod 700 /swapfile && swapon --init /swapfile",
+      "chown swap:swap /swapfile && lvcreate --swap /swapfile"
     ],
     answer: 1,
-    explain: "Swap files must be root-only (`chmod 600`), formatted with `mkswap`, activated with `swapon`, and persisted in `/etc/fstab` as `/swapfile none swap sw 0 0`."
+    explain: "Swap files must be root-only (`chmod 600`), formatted with `mkswap`, enabled with `swapon`, and persisted in `/etc/fstab` as `/swapfile none swap sw 0 0`."
   },
   {
     id: "q44",
@@ -447,45 +567,50 @@ window.EXAM_DATA.quizBank = [
     topic: "Linux Essential Commands",
     prompt: "In `rsync -avz /srv/data/ /backup/data/`, what does the trailing slash on `/srv/data/` do?",
     options: [
-      "Deletes the source directory after copying",
+      "Deletes unmatched files in the source directory",
       "Copies the CONTENTS of `/srv/data` directly into `/backup/data/` instead of creating `/backup/data/data/`",
-      "Disables recursive copying",
-      "Follows symlinks outside the filesystem"
+      "Restricts rsync to a single filesystem",
+      "Skips symbolic links inside `/srv/data`"
     ],
     answer: 1,
-    explain: "In `rsync`, a trailing `/` on the source means 'copy contents of this directory'; omitting it copies the directory itself as a subdirectory inside the destination."
+    explain: "A trailing `/` on an `rsync` source means 'copy contents of this directory'; omitting it copies the directory itself as a subdirectory."
   },
 
-  // ==================== NEW CKA QUESTIONS (q45-q58) ====================
+  // ==================== CKA EXPANDED BANK (q45-q58 + q91-q98 = 35 CKA TOTAL) ====================
   {
     id: "q45",
     cert: "CKA",
     topic: "Services & Networking",
-    prompt: "In Kubernetes Gateway API (2025/2026 CKA), which resource defines L7 HTTP path/header routing rules and weighted backend splits?",
-    options: ["GatewayClass", "Gateway", "HTTPRoute", "EndpointSlice"],
+    prompt: "In Kubernetes Gateway API, which resource defines L7 HTTP path/header matching, URL rewrite filters, and weighted backend splits?",
+    options: ["GatewayClass", "Gateway", "HTTPRoute", "ReferenceGrant"],
     answer: 2,
-    explain: "`GatewayClass` defines the controller type, `Gateway` configures listeners/ports/TLS, and `HTTPRoute` attaches via `parentRefs` to define L7 routing rules and `backendRefs` weights."
+    explain: "`GatewayClass` names the controller, `Gateway` configures ports/listeners/TLS, and `HTTPRoute` attaches via `parentRefs` to define L7 rules, filters, and weights."
   },
   {
     id: "q46",
     cert: "CKA",
     topic: "Services & Networking",
-    prompt: "In Gateway API, what is required for an `HTTPRoute` in namespace `web` to forward traffic to a backend Service in a DIFFERENT namespace `api`?",
+    prompt: "In Gateway API, what is required for an `HTTPRoute` in namespace `web` to reference a backend Service in a DIFFERENT namespace `api`?",
     options: [
-      "A `ReferenceGrant` in the target namespace (`api`) permitting the cross-namespace reference",
-      "A ClusterRoleBinding for `system:anonymous`",
-      "Turning off NetworkPolicies",
-      "Setting `externalTrafficPolicy: Local`"
+      "A `ReferenceGrant` in the target namespace (`api`) permitting references from `HTTPRoute` in `web`",
+      "A `ClusterRoleBinding` granting `get` on Services to the Gateway controller",
+      "An annotation `gateway.networking.k8s.io/cross-ns: true` on the `HTTPRoute`",
+      "Setting `externalTrafficPolicy: Local` on the backend Service"
     ],
     answer: 0,
-    explain: "Gateway API prevents unauthorized cross-namespace routing by requiring an explicit `ReferenceGrant` in the target namespace."
+    explain: "Gateway API blocks unauthorized cross-namespace backend or TLS Secret references unless an explicit `ReferenceGrant` exists in the target namespace."
   },
   {
     id: "q47",
     cert: "CKA",
     topic: "Cluster Architecture",
-    prompt: "How do you preview the final Kubernetes manifests rendered by a Kustomize overlay at `./overlays/prod` WITHOUT applying them to the cluster?",
-    options: ["kubectl apply -k ./overlays/prod --preview", "kubectl kustomize ./overlays/prod", "helm template ./overlays/prod", "kubectl diff -f ./overlays/prod"],
+    prompt: "How do you render and inspect the final manifests of a Kustomize overlay at `./overlays/prod` WITHOUT applying them?",
+    options: [
+      "kubectl apply -k ./overlays/prod --dry-run=server",
+      "kubectl kustomize ./overlays/prod",
+      "helm template ./overlays/prod",
+      "kubectl diff -f ./overlays/prod/kustomization.yaml"
+    ],
     answer: 1,
     explain: "`kubectl kustomize <dir>` builds and prints the merged YAML to stdout for inspection before running `kubectl apply -k <dir>`."
   },
@@ -493,184 +618,194 @@ window.EXAM_DATA.quizBank = [
     id: "q48",
     cert: "CKA",
     topic: "Cluster Architecture",
-    prompt: "In Helm, how do you inspect all configurable default parameters of chart `bitnami/nginx` before installing it?",
-    options: ["helm list bitnami/nginx", "helm show values bitnami/nginx", "helm describe bitnami/nginx", "helm get all bitnami/nginx"],
-    answer: 1,
-    explain: "`helm show values <chart>` prints the chart's default `values.yaml` so you know exact keys to override via `--set` or `-f`."
+    prompt: "In Helm, how do you inspect all default configurable parameters of chart `metrics-server/metrics-server` before installing it?",
+    options: [
+      "helm inspect-defaults metrics-server/metrics-server",
+      "helm list --values metrics-server/metrics-server",
+      "helm show values metrics-server/metrics-server",
+      "helm get values metrics-server/metrics-server"
+    ],
+    answer: 2,
+    explain: "`helm show values <chart>` prints the chart's default `values.yaml` (`helm get values` only works on an already-installed release)."
   },
   {
     id: "q49",
     cert: "CKA",
-    topic: "Workloads & Scheduling",
-    prompt: "Your HorizontalPodAutoscaler (`kubectl get hpa`) displays `TARGETS: <unknown>/60%` even though `metrics-server` is Running. What is the most common cause?",
+    topic: "Troubleshooting",
+    prompt: "`kubectl get hpa` shows `TARGETS: <unknown>/50%` even though `metrics-server` is Running and `kubectl top nodes` works. Most likely cause?",
     options: [
       "The Deployment has no `livenessProbe`",
-      "The Deployment containers do not define `resources.requests.cpu`",
-      "The namespace lacks a ResourceQuota",
-      "HPA only works on StatefulSets"
+      "HPA requires `autoscaling/v1` instead of `autoscaling/v2`",
+      "The namespace is missing a `LimitRange`",
+      "The Deployment containers do not define `resources.requests.cpu`"
     ],
-    answer: 1,
-    explain: "Utilization-based HPA computes `currentUsage / requests.cpu`. Without `resources.requests.cpu` set on the Pod template, Kubernetes cannot calculate a percentage and reports `<unknown>`."
+    answer: 3,
+    explain: "Utilization-based HPA computes `currentUsage / requests.cpu`. Without `resources.requests.cpu` on the Pod template, HPA cannot calculate a percentage and stays `<unknown>`."
   },
   {
     id: "q50",
     cert: "CKA",
     topic: "Services & Networking",
-    prompt: "Under a NetworkPolicy's `ingress.from:` list, what is the difference between putting `namespaceSelector` and `podSelector` in ONE list item vs TWO items prefixed with `-`?",
+    prompt: "Under a NetworkPolicy's `ingress.from:` list, what changes when you put a hyphen `-` before `podSelector:` under `namespaceSelector:`?",
     options: [
-      "No difference; YAML merges them",
-      "One list item combines them with logical AND; two separate `-` items combine them with logical OR",
-      "Two `-` items is a syntax error",
-      "One list item denies both selectors"
+      "YAML merges both fields identically either way",
+      "One list item combines them with AND; two separate `-` list items combine them with OR",
+      "Adding a second `-` fails Kubernetes API validation",
+      "Two separate `-` items negate the `namespaceSelector`"
     ],
     answer: 1,
-    explain: "This is the #1 NetworkPolicy exam bug! One `-` item (`namespaceSelector` + `podSelector`) requires BOTH to match (AND); separate `-` items match EITHER (OR), potentially opening access to every pod in the namespace."
+    explain: "One `-` item (`namespaceSelector` + `podSelector`) requires BOTH to match (AND). Splitting them into two `-` items creates an OR, accidentally allowing every pod in the matched namespace!"
   },
   {
     id: "q51",
     cert: "CKA",
     topic: "Storage",
-    prompt: "Why does a PVC referencing a StorageClass with `volumeBindingMode: WaitForFirstConsumer` remain in `Pending` right after creation?",
+    prompt: "Why does a newly created PVC using a StorageClass with `volumeBindingMode: WaitForFirstConsumer` remain in `Pending`?",
     options: [
-      "The CSI driver is broken",
-      "It intentionally waits until a Pod mounts the PVC so the volume is provisioned in the Pod's scheduled topology/zone",
-      "The PVC exceeded the namespace quota",
-      "StorageClass names must end in `-default`"
+      "It intentionally waits until a Pod mounts the PVC so the volume is provisioned in the Pod's scheduled node/zone",
+      "The StorageClass lacks `allowVolumeExpansion: true`",
+      "No `default` StorageClass annotation is set",
+      "The CSI controller pod is stuck in `CrashLoopBackOff`"
     ],
-    answer: 1,
-    explain: "`WaitForFirstConsumer` delays binding and dynamic provisioning until `kube-scheduler` picks a node for the consuming Pod, avoiding cross-zone scheduling failures."
+    answer: 0,
+    explain: "`WaitForFirstConsumer` delays binding and dynamic provisioning until `kube-scheduler` picks a node for the consuming Pod, preventing cross-zone topology mismatches."
   },
   {
     id: "q52",
     cert: "CKA",
     topic: "Cluster Architecture",
-    prompt: "When preparing a worker node for a `kubeadm` upgrade, which `kubectl drain` flags are normally needed when DaemonSets and local emptyDir pods exist?",
+    prompt: "Which `kubectl drain` flags are typically required when preparing a worker node running DaemonSet pods and pods with local `emptyDir` volumes?",
     options: [
-      "kubectl drain <node> --force-all",
+      "kubectl drain <node> --force --grace-period=0",
+      "kubectl cordon <node> --evict-all",
       "kubectl drain <node> --ignore-daemonsets --delete-emptydir-data",
-      "kubectl cordon <node> --evict",
-      "kubectl taint node <node> drain:NoSchedule"
+      "kubectl drain <node> --skip-system-pods"
     ],
-    answer: 1,
-    explain: "`kubectl drain` refuses to evict DaemonSet pods (which belong on every node) or pods using local `emptyDir` unless `--ignore-daemonsets` and `--delete-emptydir-data` are explicitly passed."
+    answer: 2,
+    explain: "`kubectl drain` refuses to proceed when DaemonSet pods or `emptyDir`-backed pods exist unless `--ignore-daemonsets` and `--delete-emptydir-data` are passed."
   },
   {
     id: "q53",
     cert: "CKA",
     topic: "Cluster Architecture",
-    prompt: "After restoring an etcd snapshot to `--data-dir=/var/lib/etcd-restored`, what must you update in `/etc/kubernetes/manifests/etcd.yaml`?",
+    prompt: "After restoring an etcd snapshot to `--data-dir=/var/lib/etcd-restored`, what must you edit in `/etc/kubernetes/manifests/etcd.yaml`?",
     options: [
-      "Delete the etcd static pod manifest",
-      "Update the `etcd-data` volume's `hostPath.path` to `/var/lib/etcd-restored`",
-      "Change `--listen-client-urls` to port 6443",
-      "Run `kubectl apply -f /etc/kubernetes/manifests/etcd.yaml`"
+      "Delete `etcd.yaml` and run `kubeadm init phase etcd local`",
+      "Change `--listen-client-urls` to `https://0.0.0.0:2379`",
+      "Run `kubectl apply -f /etc/kubernetes/manifests/etcd.yaml`",
+      "Update the `etcd-data` volume's `hostPath.path` to `/var/lib/etcd-restored`"
     ],
-    answer: 1,
-    explain: "Pointing the `etcd-data` hostPath volume to `/var/lib/etcd-restored` maps the restored data into the container's `/var/lib/etcd` mountPath and causes kubelet to automatically restart the static pod."
+    answer: 3,
+    explain: "Updating `volumes[].hostPath.path` to `/var/lib/etcd-restored` maps the restored data into `/var/lib/etcd` inside the container and causes kubelet to restart etcd automatically."
   },
   {
     id: "q54",
     cert: "CKA",
-    topic: "Workloads & Scheduling",
-    prompt: "A container terminates repeatedly with `Reason: OOMKilled` and `Exit Code: 137`. What happened?",
+    topic: "Troubleshooting",
+    prompt: "A container terminates repeatedly with `Reason: OOMKilled` and `Exit Code: 137`. What enforced this at the Linux kernel level?",
     options: [
-      "The container exceeded its CPU limit",
-      "The container exceeded its memory limit and was killed by the Linux kernel OOM killer (SIGKILL = 128 + 9)",
-      "The container image was deleted from the registry",
-      "The readinessProbe returned HTTP 500"
+      "The container exceeded `limits.cpu` (`cpu.max` in cgroups v2)",
+      "The container exceeded `limits.memory` (`memory.max` in cgroups v2), triggering the kernel OOM killer (SIGKILL = 128 + 9)",
+      "The `livenessProbe` timed out three consecutive times",
+      "The container tried to write to a `readOnlyRootFilesystem`"
     ],
     answer: 1,
-    explain: "Memory is incompressible: exceeding `resources.limits.memory` triggers a cgroup OOM kill (SIGKILL -> exit code 137). CPU limits only throttle."
+    explain: "Memory is incompressible: exceeding `limits.memory` (`memory.max`) triggers a cgroup OOM kill (SIGKILL → Exit 137). CPU limits only throttle via `cpu.max`."
   },
   {
     id: "q55",
     cert: "CKA",
     topic: "Workloads & Scheduling",
-    prompt: "Which Pod QoS class is assigned when EVERY container in a Pod sets `requests == limits` for both CPU and memory?",
-    options: ["BestEffort", "Burstable", "Guaranteed", "Critical"],
-    answer: 2,
-    explain: "`Guaranteed` pods are evicted LAST under node memory pressure, followed by `Burstable`, with `BestEffort` (no requests/limits) evicted first."
+    prompt: "Which Pod QoS class is assigned when EVERY container in a Pod sets `requests == limits` for both CPU and memory (evicted LAST under pressure)?",
+    options: ["Guaranteed", "Burstable", "BestEffort", "SystemCritical"],
+    answer: 0,
+    explain: "`Guaranteed` pods (`requests == limits` on all containers) are evicted LAST under node memory pressure, followed by `Burstable`, then `BestEffort`."
   },
   {
     id: "q56",
     cert: "CKA",
     topic: "Workloads & Scheduling",
-    prompt: "What happens when a ConfigMap is updated after being mounted into a Pod using `volumeMounts[].subPath`?",
+    prompt: "What happens when a ConfigMap is updated after being mounted into a Pod via `volumeMounts[].subPath`?",
     options: [
-      "The file inside the Pod updates automatically within 60 seconds",
+      "Kubelet updates the mounted file within `syncFrequency` (~60s)",
+      "The Deployment automatically triggers a rolling restart",
       "The file mounted via `subPath` does NOT auto-update until the Pod is recreated",
-      "The Pod is automatically restarted by kubelet",
-      "Kubernetes rejects ConfigMap edits while mounted"
+      "The API server rejects edits to ConfigMaps referenced by `subPath`"
     ],
-    answer: 1,
-    explain: "Directory-mounted ConfigMaps update via atomic symlink swaps, but `subPath` bind-mounts a single file directly and therefore never receives live updates."
+    answer: 2,
+    explain: "Full directory mounts update asynchronously via atomic symlink swaps, whereas `subPath` bind-mounts a single file and never receives live ConfigMap updates."
   },
   {
     id: "q57",
     cert: "CKA",
     topic: "Cluster Architecture",
-    prompt: "How do you quickly inspect the fields and schema of a newly installed Custom Resource `Widget` provided by an Operator?",
-    options: ["kubectl describe crd widgets --schema", "kubectl explain widget.spec --recursive", "helm show widget", "crictl inspect widget"],
-    answer: 1,
-    explain: "`kubectl explain <kind>.<field>` reads the OpenAPI v3 schema published by the CRD directly from the API server."
+    prompt: "An Operator's Custom Resource `Widget` is applied, but nothing happens. Best two commands to inspect its schema and diagnose why it isn't reconciling?",
+    options: [
+      "kubectl explain widget.spec --recursive  &&  kubectl describe widget <name> + operator controller pod logs",
+      "kubectl get crd -o wide  &&  systemctl status kube-controller-manager",
+      "helm status widget  &&  crictl inspect widget",
+      "kubectl auth can-i get widgets  &&  kubectl top pods"
+    ],
+    answer: 0,
+    explain: "`kubectl explain` reveals the CRD's OpenAPI schema, while `kubectl describe <cr>` (`Status.Conditions`) and the Operator controller pod's logs reveal reconciliation errors."
   },
   {
     id: "q58",
     cert: "CKA",
     topic: "Troubleshooting",
-    prompt: "`kubectl` returns `The connection to the server 10.0.0.10:6443 was refused` right after editing `kube-apiserver.yaml`. How do you diagnose why the API server won't start?",
+    prompt: "`kubectl` returns `The connection to the server 10.0.0.10:6443 was refused` right after editing `kube-apiserver.yaml`. How do you diagnose why it won't start?",
     options: [
-      "Run `kubectl logs kube-apiserver -n kube-system`",
-      "SSH to the control-plane node and inspect `crictl ps -a`, `crictl logs <id>`, and `journalctl -u kubelet`",
-      "Delete `/etc/kubernetes/admin.conf`",
-      "Restart CoreDNS"
+      "Run `kubectl logs kube-apiserver-controlplane -n kube-system --previous`",
+      "Inspect `crictl ps -a`, `crictl logs <cid>`, and `journalctl -u kubelet -n 50` directly on the control-plane node",
+      "Restart `coredns` and `kube-proxy` DaemonSet pods",
+      "Run `kubeadm certs renew apiserver`"
     ],
     answer: 1,
-    explain: "When the API server is down, `kubectl` cannot work. Drop to the runtime layer (`crictl ps -a` + `crictl logs`) and kubelet journal to see the exact invalid flag or YAML error."
+    explain: "While `kube-apiserver` is down, `kubectl` cannot work. Use `crictl ps -a` / `crictl logs <cid>` and `journalctl -u kubelet` to read the exact startup flag or YAML error."
   },
 
-  // ==================== NEW CKS QUESTIONS (q59-q75) ====================
+  // ==================== CKS EXPANDED BANK (q59-q79 + q99-q105 = 35 CKS TOTAL) ====================
   {
     id: "q59",
     cert: "CKS",
-    topic: "Pod Security & Isolation",
-    prompt: "In an `EncryptionConfiguration` for etcd encryption at rest, what happens if `identity: {}` is listed BEFORE `aescbc:` under `providers:`?",
+    topic: "Minimize Microservice Vulnerabilities",
+    prompt: "In an `EncryptionConfiguration` for etcd encryption at rest, what happens if `identity: {}` is listed FIRST under `providers:`?",
     options: [
-      "Secrets are encrypted with AES-CBC and identity is ignored",
-      "ALL newly written Secrets are stored in PLAINTEXT because Kubernetes encrypts writes with the FIRST provider",
-      "kube-apiserver refuses to start",
-      "Existing secrets are deleted"
+      "Kubernetes encrypts writes with the second provider and ignores `identity`",
+      "kube-apiserver refuses to boot with a validation error",
+      "ALL newly written Secrets are stored in PLAINTEXT because Kubernetes encrypts writes using the FIRST provider",
+      "Only Secrets in `kube-system` remain unencrypted"
     ],
-    answer: 1,
-    explain: "The FIRST provider in `providers:` is used to encrypt all new writes; subsequent providers are only tried in order during reads. Always put `aescbc:` (or `kms:`) FIRST and `identity: {}` LAST."
+    answer: 2,
+    explain: "The FIRST provider encrypts all new writes; subsequent providers are only tried in order during reads. Always put your encryption provider (`kms`/`secretbox`/`aesgcm`) FIRST and `identity: {}` LAST."
   },
   {
     id: "q60",
     cert: "CKS",
-    topic: "Pod Security & Isolation",
-    prompt: "After enabling etcd `EncryptionConfiguration` on `kube-apiserver`, why are Secrets created BEFORE the change still readable in plaintext inside etcd?",
+    topic: "Minimize Microservice Vulnerabilities",
+    prompt: "After enabling etcd `EncryptionConfiguration` on `kube-apiserver`, why are previously created Secrets still readable in plaintext inside etcd?",
     options: [
-      "EncryptionConfiguration only encrypts ConfigMaps",
       "Secrets are only encrypted on write; you must rewrite existing Secrets with `kubectl get secrets -A -o json | kubectl replace -f -`",
-      "etcd caches plaintext for 24 hours",
-      "You forgot to restart kube-scheduler"
+      "`EncryptionConfiguration` requires restarting `etcd` with `--encrypt-existing=true`",
+      "Secrets under 1 KiB bypass encryption",
+      "`identity: {}` decrypts Secrets back into plaintext on read"
     ],
-    answer: 1,
-    explain: "Enabling the encryption provider does not retroactively encrypt existing keys in etcd — re-applying/replacing all Secrets forces `kube-apiserver` to write them back encrypted."
+    answer: 0,
+    explain: "Enabling encryption at rest does not retroactively encrypt existing keys in etcd — replacing all Secrets forces `kube-apiserver` to write them back encrypted."
   },
   {
     id: "q61",
     cert: "CKS",
     topic: "Monitoring & Runtime Security",
-    prompt: "In a Kubernetes `AuditPolicy`, how are multiple rules evaluated, and what level should you use for `secrets`?",
+    prompt: "In a Kubernetes `AuditPolicy`, how are rules evaluated, and what level should be used for `secrets`?",
     options: [
       "Last matching rule wins; log secrets at `RequestResponse`",
+      "Most verbose matching rule wins; log secrets at `Request`",
       "First matching rule wins (top-to-bottom); log secrets at `Metadata` so secret values are NOT leaked into audit logs",
-      "All matching rules merge; log secrets at `Request`",
-      "Rules are evaluated alphabetically"
+      "Rules merge per stage; omit `ResponseComplete` for secrets"
     ],
-    answer: 1,
-    explain: "Audit rules are short-circuit top-down (first match wins). Always keep `secrets` at `Metadata` so logs record WHO accessed WHICH secret without dumping plaintext secret contents."
+    answer: 2,
+    explain: "Audit rules short-circuit top-down (first match wins). Always log `secrets` at `Metadata` so logs record WHO accessed WHICH secret without dumping plaintext credentials."
   },
   {
     id: "q62",
@@ -678,250 +813,615 @@ window.EXAM_DATA.quizBank = [
     topic: "Supply Chain Security",
     prompt: "In an `ImagePolicyWebhook` `AdmissionConfiguration`, what does setting `defaultAllow: false` enforce?",
     options: [
-      "Allows images from Docker Hub by default",
-      "Fail-closed (implicit deny): rejects Pod creation if the external image scanner backend is unreachable or errors out",
-      "Disables TLS verification to the webhook",
-      "Allows `:latest` tags only"
+      "Allows images from official Docker Hub repositories while blocking private ones",
+      "Fail-closed (implicit deny): rejects Pod creation if the external image scanner backend is unreachable or errors",
+      "Blocks any image lacking a `cosign` signature even if the webhook returns allowed",
+      "Caches denied responses forever regardless of `denyTTL`"
     ],
     answer: 1,
-    explain: "`defaultAllow: false` ensures security fails CLOSED — if the webhook backend is down, unverified images cannot slip into the cluster."
+    explain: "`defaultAllow: false` enforces fail-closed security so unverified images cannot slip into the cluster if the scanner backend goes down."
   },
   {
     id: "q63",
     cert: "CKS",
     topic: "Supply Chain Security",
-    prompt: "Which command generates an SPDX JSON Software Bill of Materials (SBOM) for container image `alpine:3.20` using Trivy?",
+    prompt: "Which command generates an SPDX JSON SBOM for `alpine:3.20` using Trivy (remembering Trivy web docs are NOT allowed in CKS)?",
     options: [
-      "trivy sbom create alpine:3.20",
+      "trivy sbom generate --spdx alpine:3.20",
+      "trivy config --format spdx-json alpine:3.20",
       "trivy image --format spdx-json -o sbom.json alpine:3.20",
-      "trivy config --spdx alpine:3.20",
-      "kubectl sbom alpine:3.20"
+      "trivy fs --sbom spdx alpine:3.20"
     ],
-    answer: 1,
-    explain: "`trivy image --format spdx-json` (or `--format cyclonedx`) generates a standardized SBOM file that can also be scanned offline later via `trivy sbom sbom.json`."
+    answer: 2,
+    explain: "`trivy image --format spdx-json -o sbom.json <image>` creates an SPDX JSON SBOM (and `trivy sbom sbom.json` scans an existing SBOM). Always use `trivy image --help` in CKS if you forget a flag!"
   },
   {
     id: "q64",
     cert: "CKS",
     topic: "Monitoring & Runtime Security",
-    prompt: "Where should you add or override custom Falco runtime detection rules without modifying vendor defaults, and how do you validate syntax first?",
+    prompt: "In modern Falco, how should you cleanly change the `output` and `priority` of an existing vendor rule without duplicating its condition?",
     options: [
       "Edit `/etc/falco/falco_rules.yaml` directly and reboot",
-      "Edit `/etc/falco/falco_rules.local.yaml` and validate with `falco -V /etc/falco/falco_rules.local.yaml`",
-      "Create a ConfigMap named `falco-override` in `default`",
-      "Edit `/etc/apparmor.d/falco`"
+      "Add the rule name in `/etc/falco/falco_rules.local.yaml` with an `override: { output: replace, priority: replace }` block and validate with `falco -V`",
+      "Pass `--override-output` to `systemctl edit falco`",
+      "Create a ConfigMap named `falco-rules` in `kube-system`"
     ],
     answer: 1,
-    explain: "Falco loads `falco_rules.local.yaml` after default rules so custom rules and overrides remain upgrade-safe. Always run `falco -V` before restarting the daemon."
+    explain: "Modern Falco supports `override:` (`replace` or `append`) in `/etc/falco/falco_rules.local.yaml`, and remember the systemd unit on modern hosts may be `falco-modern-bpf.service`!"
   },
   {
     id: "q65",
     cert: "CKS",
     topic: "System Hardening",
-    prompt: "You loaded a custom AppArmor profile on the control plane node, but your Pod scheduled on `worker-1` stays blocked/unconfined. Why?",
+    prompt: "You loaded a custom AppArmor profile on the control-plane node, but your Pod scheduled on `worker-1` fails to start with AppArmor profile not found. Why?",
     options: [
-      "AppArmor only works on control-plane pods",
-      "AppArmor profiles are enforced by the host Linux kernel and must be loaded with `apparmor_parser` on EVERY worker node where the Pod can run",
-      "AppArmor requires `privileged: true`",
-      "AppArmor only applies to DaemonSets"
+      "AppArmor profiles are enforced by the host Linux kernel and must be loaded with `apparmor_parser -q` on EVERY worker node where the Pod can run",
+      "AppArmor only applies when `hostPID: true` is set",
+      "You must base64-encode the profile inside a ConfigMap first",
+      "AppArmor profiles must live under `/var/lib/kubelet/seccomp/`"
     ],
-    answer: 1,
-    explain: "The Kubernetes API server does not distribute AppArmor profiles to nodes automatically — each target worker node's kernel must have the profile loaded via `apparmor_parser -q`."
+    answer: 0,
+    explain: "Kubernetes does not distribute AppArmor profiles automatically — each worker node's kernel must have the profile loaded via `apparmor_parser -q`."
   },
   {
     id: "q66",
     cert: "CKS",
     topic: "System Hardening",
-    prompt: "When configuring a `Localhost` Seccomp profile (`localhostProfile: profiles/audit.json`) on a Pod, where does `kubelet` look for that file on the worker node?",
+    prompt: "When a Pod specifies `seccompProfile: { type: Localhost, localhostProfile: profiles/audit.json }`, where does `kubelet` look for that file on the worker node?",
     options: [
       "/etc/kubernetes/seccomp/profiles/audit.json",
-      "/var/lib/kubelet/seccomp/profiles/audit.json",
       "/etc/apparmor.d/profiles/audit.json",
-      "/tmp/profiles/audit.json"
+      "/var/lib/kubelet/seccomp/profiles/audit.json",
+      "/run/containerd/seccomp/profiles/audit.json"
     ],
-    answer: 1,
+    answer: 2,
     explain: "`localhostProfile` is always resolved relative to `/var/lib/kubelet/seccomp/` on the worker node."
   },
   {
     id: "q67",
     cert: "CKS",
-    topic: "Pod Security & Isolation",
+    topic: "Minimize Microservice Vulnerabilities",
     prompt: "How do you enforce the `restricted` Pod Security Standard on namespace `finance` using Pod Security Admission?",
     options: [
-      "Create a PodSecurityPolicy named `restricted` in `finance`",
-      "Label namespace `finance` with `pod-security.kubernetes.io/enforce=restricted`",
-      "Annotate the Deployment with `security=restricted`",
-      "Enable `--enable-psp=true` on kube-apiserver"
+      "Create a `PodSecurityPolicy` named `restricted` in `finance`",
+      "Annotate Deployments with `pod-security.kubernetes.io/enforce: restricted`",
+      "Enable `--enable-admission-plugins=PodSecurityPolicy` on `kube-apiserver`",
+      "Label namespace `finance` with `pod-security.kubernetes.io/enforce=restricted`"
     ],
-    answer: 1,
-    explain: "PodSecurityPolicy was removed in K8s 1.25. Built-in Pod Security Admission is controlled via namespace labels (`enforce`, `audit`, `warn`)."
+    answer: 3,
+    explain: "Pod Security Admission (PSA) is controlled by namespace labels (`enforce`, `audit`, `warn` set to `privileged`, `baseline`, or `restricted`)."
   },
   {
     id: "q68",
     cert: "CKS",
-    topic: "Pod Security & Isolation",
-    prompt: "Which two technologies are specifically tested in modern CKS for encrypting Pod-to-Pod network traffic (at L3/L4 eBPF vs L7 sidecar mTLS)?",
+    topic: "Minimize Microservice Vulnerabilities",
+    prompt: "Which commands verify Cilium transparent Pod-to-Pod encryption (from the Cilium CLI vs inside a Cilium agent pod), and which API version does Istio `PeerAuthentication` use?",
     options: [
-      "Flannel and CoreDNS",
-      "Cilium (transparent WireGuard/IPsec eBPF encryption) and Istio (`PeerAuthentication` with `mtls.mode: STRICT`)",
-      "kube-proxy and MetalLB",
-      "Helm and Kustomize"
+      "CLI: `cilium encryption status`; Agent pod: `cilium-dbg encrypt status`; Istio: `security.istio.io/v1`",
+      "CLI: `cilium encrypt status`; Agent pod: `cilium-agent tls status`; Istio: `security.istio.io/v1alpha1`",
+      "CLI: `kubectl get ciliumencrypt`; Agent pod: `ipsec status`; Istio: `networking.istio.io/v1`",
+      "CLI: `cilium status --mtls`; Agent pod: `wg show`; Istio: `auth.istio.io/v1`"
     ],
-    answer: 1,
-    explain: "Cilium provides transparent kernel-level L3/L4 encryption between nodes via eBPF, while Istio enforces L7 mutual TLS with Envoy sidecars (`PeerAuthentication` `STRICT`)."
+    answer: 0,
+    explain: "The Cilium CLI command is `cilium encryption status`, while inside the agent pod it is `cilium-dbg encrypt status`. Istio `PeerAuthentication` uses GA `security.istio.io/v1`."
   },
   {
     id: "q69",
     cert: "CKS",
-    topic: "Pod Security & Isolation",
-    prompt: "Why would you assign an untrusted multi-tenant workload a `RuntimeClass` with `handler: runsc` (gVisor) or `kata`?",
+    topic: "Minimize Microservice Vulnerabilities",
+    prompt: "Why assign an untrusted workload a `RuntimeClass` with `handler: runsc` (gVisor) or `kata`?",
     options: [
-      "To increase raw disk I/O speed",
+      "To enable host-network packet acceleration via eBPF",
       "To isolate container syscalls from the shared host Linux kernel via a user-space kernel or lightweight microVM",
-      "To allow the container to mount `/var/run/docker.sock`",
-      "To bypass RBAC checks"
+      "To grant containers access to `/dev/kvm` for nested virtualization",
+      "To automatically sign container images at pull time"
     ],
     answer: 1,
-    explain: "Standard containers share the host kernel directly. Sandboxed runtimes like gVisor (`runsc`) and Kata Containers add a strong kernel isolation boundary against container-escape exploits."
+    explain: "Standard containers share the host Linux kernel directly. gVisor (`runsc`) and Kata Containers add a strong kernel isolation boundary against container-escape exploits."
   },
   {
     id: "q70",
     cert: "CKS",
-    topic: "Cluster Setup & CIS",
-    prompt: "A `kube-bench` node audit reports FAIL on `kubelet` anonymous auth and read-only port. Which settings in `/var/lib/kubelet/config.yaml` remediate this?",
+    topic: "Cluster Setup",
+    prompt: "A `kube-bench` node check reports FAIL on kubelet anonymous auth, authorization mode, and read-only port. Which `/var/lib/kubelet/config.yaml` settings fix this?",
     options: [
       "`authentication.anonymous.enabled: false`, `authorization.mode: Webhook`, `readOnlyPort: 0`",
-      "`authentication.anonymous.enabled: true`, `authorization.mode: AlwaysAllow`, `readOnlyPort: 10255`",
-      "`protectKernelDefaults: false`, `readOnlyPort: 80`",
-      "`anonymousAuth: allow`"
+      "`authentication.anonymous.enabled: false`, `authorization.mode: AlwaysAllow`, `readOnlyPort: 10255`",
+      "`authentication.webhook.enabled: false`, `authorization.mode: RBAC`, `readOnlyPort: 10250`",
+      "`protectKernelDefaults: false`, `readOnlyPort: 0`"
     ],
     answer: 0,
-    explain: "Disabling anonymous auth, switching authorization from `AlwaysAllow` to `Webhook`, and setting `readOnlyPort: 0` shuts down unauthenticated access to kubelet's API."
+    explain: "Disabling anonymous auth, switching authorization from `AlwaysAllow` to `Webhook`, and setting `readOnlyPort: 0` (then restarting `kubelet`) locks down the kubelet API."
   },
   {
     id: "q71",
     cert: "CKS",
-    topic: "Cluster Setup & CIS",
-    prompt: "How do you prevent Pods in namespace `prod` from stealing cloud node IAM credentials via SSRF against the link-local metadata endpoint?",
+    topic: "Cluster Setup",
+    prompt: "How do you prevent Pods in namespace `prod` from stealing node cloud IAM credentials via SSRF against the link-local metadata endpoint?",
     options: [
-      "Set `hostNetwork: true` on all Pods",
-      "Apply an Egress NetworkPolicy using `ipBlock: { cidr: 0.0.0.0/0, except: [169.254.169.254/32] }`",
-      "Delete the `default` ServiceAccount",
-      "Disable CoreDNS"
+      "Set `automountServiceAccountToken: false` on the default ServiceAccount",
+      "Apply an Egress NetworkPolicy with `ipBlock: { cidr: 0.0.0.0/0, except: [169.254.169.254/32] }`",
+      "Set `hostNetwork: false` in Pod Security Admission `baseline`",
+      "Block TCP port 6443 in an Ingress NetworkPolicy"
     ],
     answer: 1,
-    explain: "Excluding `169.254.169.254/32` from allowed egress blocks pods from querying the cloud instance metadata service while keeping normal outbound access intact."
+    explain: "Excluding `169.254.169.254/32` from allowed egress blocks SSRF calls to the cloud metadata service while keeping regular outbound traffic intact."
   },
   {
     id: "q72",
     cert: "CKS",
-    topic: "RBAC & Hardening",
-    prompt: "Why should you set `automountServiceAccountToken: false` on ServiceAccounts or Pods that do not call the Kubernetes API?",
+    topic: "Cluster Hardening",
+    prompt: "Why set `automountServiceAccountToken: false` on ServiceAccounts or Pods that do not interact with the Kubernetes API?",
     options: [
-      "It makes container images smaller",
+      "It shrinks the container image size on worker nodes",
+      "It stops `kube-apiserver` from writing Secrets to etcd",
       "It prevents a compromised container from reading `/var/run/secrets/kubernetes.io/serviceaccount/token` to pivot against the Kubernetes API",
-      "It encrypts container stdout logs",
-      "It is required for Readiness Probes to pass"
+      "It is required for `seccompProfile: RuntimeDefault`"
     ],
-    answer: 1,
-    explain: "Without a mounted JWT token, an attacker who gains RCE inside an app container has zero Kubernetes API credentials to enumerate or escalate privileges."
+    answer: 2,
+    explain: "Without a mounted JWT token, an attacker gaining RCE inside a workload has zero Kubernetes API credentials to enumerate or escalate privileges."
   },
   {
     id: "q73",
     cert: "CKS",
-    topic: "RBAC & Hardening",
-    prompt: "What is the security difference between binding a `ClusterRole` via a `RoleBinding` vs a `ClusterRoleBinding`?",
+    topic: "Cluster Hardening",
+    prompt: "What is the scope difference between binding a `ClusterRole` via a `RoleBinding` vs a `ClusterRoleBinding`?",
     options: [
-      "A RoleBinding cannot reference a ClusterRole",
-      "A `RoleBinding` scopes the `ClusterRole`'s permissions strictly to that single namespace, whereas a `ClusterRoleBinding` grants them cluster-wide",
-      "A ClusterRoleBinding only applies to the `default` namespace",
-      "They grant identical scope"
+      "A `RoleBinding` cannot reference a `ClusterRole`",
+      "A `RoleBinding` grants cluster-wide read access but namespace-scoped write access",
+      "A `ClusterRoleBinding` applies only to non-namespaced resources like Nodes",
+      "A `RoleBinding` restricts the `ClusterRole`'s permissions strictly to that single namespace, whereas a `ClusterRoleBinding` grants them cluster-wide"
     ],
-    answer: 1,
-    explain: "Reusing a `ClusterRole` (like `view` or `edit`) inside a namespace-scoped `RoleBinding` is a Kubernetes best practice — it avoids duplicating Roles while keeping least privilege confined to one namespace."
+    answer: 3,
+    explain: "Binding a reusable `ClusterRole` (like `view` or `edit`) inside a `RoleBinding` enforces least privilege confined strictly to that single namespace."
   },
   {
     id: "q74",
     cert: "CKS",
-    topic: "Cluster Setup & CIS",
-    prompt: "Before installing a downloaded Kubernetes binary like `kubelet`, how do you verify its cryptographic integrity against the official release hash?",
+    topic: "Cluster Setup",
+    prompt: "Before installing a downloaded Kubernetes binary such as `kubelet`, how do you verify its integrity against the official release hash?",
     options: [
-      "Run `ls -lh /usr/bin/kubelet`",
+      "Run `kubelet --verify-signature`",
       "Compare `sha512sum /usr/bin/kubelet` against the official published SHA512 checksum",
-      "Run `kubelet --verify-binary`",
-      "Check if the file is owned by root"
+      "Inspect file ownership with `stat /usr/bin/kubelet`",
+      "Run `trivy fs /usr/bin/kubelet`"
     ],
     answer: 1,
-    explain: "Comparing `sha512sum` (or `sha256sum`) against the official Kubernetes release checksum confirms the binary has not been tampered with in transit or storage."
+    explain: "Comparing `sha512sum` against the official published Kubernetes release checksum detects any tampering in transit or storage."
   },
   {
     id: "q75",
     cert: "CKS",
-    topic: "Pod Security & Isolation",
-    prompt: "Which native Kubernetes 1.30+ admission mechanism enforces custom CEL policy expressions directly inside `kube-apiserver` without deploying external webhook pods?",
+    topic: "Minimize Microservice Vulnerabilities",
+    prompt: "Which native Kubernetes admission mechanism enforces custom CEL policy rules (such as an image registry allowlist) directly inside `kube-apiserver` without external webhooks?",
     options: [
       "PodSecurityPolicy",
+      "ImagePolicyWebhook",
       "ValidatingAdmissionPolicy + ValidatingAdmissionPolicyBinding",
-      "MutatingCronJob",
-      "NetworkPolicy"
+      "CiliumClusterwideNetworkPolicy"
     ],
-    answer: 1,
-    explain: "`ValidatingAdmissionPolicy` evaluates Common Expression Language (CEL) rules in-process inside `kube-apiserver`, reducing operational complexity and webhook latency."
+    answer: 2,
+    explain: "`ValidatingAdmissionPolicy` evaluates CEL expressions in-process inside `kube-apiserver` during Validating Admission with zero external webhook overhead."
   },
   {
     id: "q76",
     cert: "CKS",
-    topic: "Cluster Setup & CIS",
-    prompt: "Which command creates the proper Kubernetes Secret type for terminating HTTPS/TLS traffic on an Ingress resource?",
+    topic: "Cluster Setup",
+    prompt: "Which command creates the proper `kubernetes.io/tls` Secret for Ingress HTTPS termination, and how do you test SNI + TLS without editing `/etc/hosts`?",
     options: [
-      "kubectl create secret generic web-tls --from-file=tls.crt --from-file=tls.key",
-      "kubectl create secret tls web-tls --cert=tls.crt --key=tls.key",
-      "kubectl create configmap web-tls --from-file=tls.crt",
-      "kubectl create ingress-tls web-tls"
+      "`kubectl create secret tls web-tls --cert=tls.crt --key=tls.key`  &&  `curl -kv --resolve app.local:443:<ING_IP> https://app.local/`",
+      "`kubectl create secret generic web-tls --from-file=tls.crt`  &&  `curl -k https://<ING_IP>/`",
+      "`kubectl create configmap web-tls --from-file=tls.crt`  &&  `openssl s_client <ING_IP>:80`",
+      "`kubectl create tls web-tls`  &&  `wget http://app.local`"
     ],
-    answer: 1,
-    explain: "`kubectl create secret tls` creates a `kubernetes.io/tls` Secret with the exact required keys (`tls.crt` and `tls.key`) expected by Ingress controllers."
+    answer: 0,
+    explain: "`kubectl create secret tls` creates the required `kubernetes.io/tls` type (`tls.crt` + `tls.key`), and `curl -kv --resolve host:443:<ip> https://host/` tests exact SNI + Host routing cleanly."
   },
   {
     id: "q77",
     cert: "CKS",
     topic: "Supply Chain Security",
-    prompt: "Why are distroless images paired with multi-stage Docker builds recommended for production CKS hardening?",
+    prompt: "Why are multi-stage builds paired with distroless final images recommended for CKS hardening?",
     options: [
-      "They automatically run containers as root",
-      "They exclude build compilers, package managers (`apt`/`apk`), and shells (`/bin/sh`), drastically shrinking CVE count and post-exploitation tooling",
-      "They eliminate the need for RBAC",
-      "They encrypt network traffic automatically"
+      "They automatically enable AppArmor enforcement on the node",
+      "They exclude build compilers, package managers (`apt`/`apk`), and shells (`/bin/sh`), shrinking CVE surface and post-exploitation tooling",
+      "They encrypt all environment variables inside etcd",
+      "They bypass the need for `ImagePolicyWebhook`"
     ],
     answer: 1,
-    explain: "Multi-stage builds keep compilers/SDKs out of the final image, and distroless bases strip shells and OS packages so both attack surface and CVE surface drop dramatically."
+    explain: "Multi-stage builds keep SDKs/compilers out of the runtime image, and distroless bases strip shells and OS packages to minimize attack surface and CVEs."
   },
   {
     id: "q78",
     cert: "CKS",
-    topic: "RBAC & Hardening",
-    prompt: "Which pair of `kube-apiserver` flags ensures anonymous requests are rejected and authorization uses Node + RBAC (not AlwaysAllow)?",
+    topic: "Cluster Hardening",
+    prompt: "What is the exact architectural difference between the `Node` authorizer (`--authorization-mode=Node,RBAC`) and the `NodeRestriction` admission plugin (`--enable-admission-plugins=NodeRestriction`)?",
     options: [
-      "`--anonymous-auth=true` and `--authorization-mode=AlwaysAllow`",
-      "`--anonymous-auth=false` and `--authorization-mode=Node,RBAC`",
-      "`--insecure-port=8080` and `--authorization-mode=ABAC`",
-      "`--profiling=true` and `--allow-privileged=true`"
+      "They are aliases for the same RBAC ClusterRole",
+      "`Node` (AuthZ stage) grants kubelets access to read/write resources needed for their scheduled pods; `NodeRestriction` (Validating Admission stage) limits a kubelet to modifying ONLY its own Node and Pod objects",
+      "`NodeRestriction` authenticates kubelet TLS certs; `Node` enforces Pod Security Standards",
+      "`Node` blocks anonymous HTTP requests; `NodeRestriction` enforces NetworkPolicies"
     ],
     answer: 1,
-    explain: "`--anonymous-auth=false` disables unauthenticated requests and `--authorization-mode=Node,RBAC` enforces both NodeRestriction/Node authorizer and RBAC."
+    explain: "`Node` is an **authorizer** while `NodeRestriction` is a **validating admission controller** that stops a compromised kubelet from modifying other nodes or setting restricted `node-restriction.kubernetes.io/` labels."
   },
   {
     id: "q79",
     cert: "CKS",
     topic: "Monitoring & Runtime Security",
-    prompt: "You enforce `readOnlyRootFilesystem: true` for runtime immutability, but the app crashes trying to write temporary session files to `/tmp`. Best secure fix?",
+    prompt: "You enforce `readOnlyRootFilesystem: true` for container immutability, but the app crashes writing session scratch files to `/tmp`. Best secure fix?",
     options: [
-      "Set `readOnlyRootFilesystem: false` and `privileged: true`",
+      "Set `readOnlyRootFilesystem: false` and rely on AppArmor",
+      "Mount the host's `/tmp` directory via `hostPath`",
       "Keep `readOnlyRootFilesystem: true` and mount a writable `emptyDir` volume specifically at `/tmp`",
-      "Mount the host's `/tmp` via `hostPath`",
-      "Run the container as UID 0"
+      "Grant `CAP_DAC_OVERRIDE` in container capabilities"
+    ],
+    answer: 2,
+    explain: "Mounting an `emptyDir` (optionally with `sizeLimit`) at `/tmp` preserves an immutable root filesystem against binary tampering while giving the app isolated scratch space."
+  },
+
+  // ==================== NEW LFCS QUESTIONS (q80-q90 -> 35 LFCS TOTAL) ====================
+  {
+    id: "q80",
+    cert: "LFCS",
+    topic: "Linux Networking",
+    prompt: "CRITICAL LFCS EXAM RULE: Which incoming TCP ports must you NEVER block (or redirect) when configuring `ufw`, `firewalld`, `nftables`, or `iptables` on an LFCS exam host?",
+    options: [
+      "8080/tcp, 4505/tcp, and 4506/tcp",
+      "53/tcp, 123/tcp, and 6443/tcp",
+      "80/tcp, 443/tcp, and 3306/tcp",
+      "21/tcp, 25/tcp, and 110/tcp"
+    ],
+    answer: 0,
+    explain: "Official LFCS instructions explicitly warn never to block incoming `8080/tcp`, `4505/tcp`, or `4506/tcp` (used by the exam harness and SaltStack) — blocking them can sever your exam VM connection!"
+  },
+  {
+    id: "q81",
+    cert: "LFCS",
+    topic: "Linux Operations",
+    prompt: "After resetting the root password via GRUB (`rd.break` → `mount -o remount,rw /sysroot` → `chroot /sysroot` → `passwd root`) on an SELinux-enforcing host, what critical final step prevents login lockouts on reboot?",
+    options: [
+      "Run `restorecon /etc/passwd` inside chroot",
+      "Run `touch /.autorelabel` before exiting chroot so SELinux relabels `/etc/shadow` on next boot",
+      "Delete `/etc/selinux/config`",
+      "Run `systemctl restart sshd`"
     ],
     answer: 1,
-    explain: "Mounting an `emptyDir` at `/tmp` (optionally with `sizeLimit`) keeps the container root filesystem immutable against binary tampering while giving the app a clean scratch directory."
+    explain: "Modifying `/etc/shadow` inside `rd.break` without SELinux policy loaded strips its `shadow_t` label; `touch /.autorelabel` forces an automatic relabel at next boot."
+  },
+  {
+    id: "q82",
+    cert: "LFCS",
+    topic: "Linux Storage",
+    prompt: "What is the mandatory prerequisite before running `e2fsck -f` or `xfs_repair` to repair a corrupted data partition?",
+    options: [
+      "Remount the partition read-write with `mount -o remount,rw`",
+      "Run `lvextend -r` first",
+      "Unmount the filesystem first (`umount`) — never repair a mounted read-write filesystem",
+      "Clear `/etc/fstab` temporarily"
+    ],
+    answer: 2,
+    explain: "Running `e2fsck` or `xfs_repair` on a mounted read-write filesystem risks severe metadata corruption. Always `umount` first (or use rescue/emergency mode for `/`)."
+  },
+  {
+    id: "q83",
+    cert: "LFCS",
+    topic: "Linux Operations",
+    prompt: "Which command pair identifies which installed package owns `/usr/sbin/sshd` on Debian/Ubuntu vs RHEL/Rocky?",
+    options: [
+      "Ubuntu: `apt search /usr/sbin/sshd` · RHEL: `dnf provides-local`",
+      "Ubuntu: `dpkg -L /usr/sbin/sshd` · RHEL: `rpm -ql /usr/sbin/sshd`",
+      "Ubuntu: `apt-cache owner /usr/sbin/sshd` · RHEL: `yum owner /usr/sbin/sshd`",
+      "Ubuntu: `dpkg -S /usr/sbin/sshd` · RHEL: `rpm -qf /usr/sbin/sshd`"
+    ],
+    answer: 3,
+    explain: "`dpkg -S <path>` (Debian/Ubuntu) and `rpm -qf <path>` (RHEL/Rocky) map an installed file back to its owning package (`-L` / `-ql` list files belonging to a package name)."
+  },
+  {
+    id: "q84",
+    cert: "LFCS",
+    topic: "Linux Operations",
+    prompt: "Why append `:Z` to a container bind mount (`podman run -v /srv/www:/usr/share/nginx/html:ro,Z ...`) on an SELinux-enforcing host?",
+    options: [
+      "It compresses files transferred over the mount",
+      "It mounts the directory as an in-memory `tmpfs`",
+      "It relabels the host directory with a private container SELinux context so the container is not blocked by AVC denials",
+      "It forces the container to run as UID 0"
+    ],
+    answer: 2,
+    explain: "Without `:Z` (private) or `:z` (shared), SELinux often denies container processes (`container_t`) from reading host directories carrying default labels."
+  },
+  {
+    id: "q85",
+    cert: "LFCS",
+    topic: "Linux Operations",
+    prompt: "In `libvirt`/`virsh`, why pass `--config` to `virsh setmem vm1 2G --config --live`?",
+    options: [
+      "`--config` persists the memory change to the VM's XML definition across reboots (while `--live` applies it immediately)",
+      "`--config` restarts the VM automatically",
+      "`--config` enables autostart on host boot",
+      "`--config` converts the disk image from raw to qcow2"
+    ],
+    answer: 0,
+    explain: "Modifying a running VM with `--live` alone reverts on the next VM shutdown/start unless `--config` also updates the persistent domain XML."
+  },
+  {
+    id: "q86",
+    cert: "LFCS",
+    topic: "Linux Operations",
+    prompt: "You raised `nofile` in `/etc/security/limits.conf` for user `nginx`, yet the `nginx.service` daemon started by systemd still hits the old open-file limit. Why?",
+    options: [
+      "`limits.conf` only applies to root",
+      "`systemd` services ignore `/etc/security/limits.conf`; you must set `LimitNOFILE=` inside a `systemctl edit nginx.service` drop-in",
+      "You forgot to run `ulimit -a` as root",
+      "`limits.conf` requires a kernel module reload"
+    ],
+    answer: 1,
+    explain: "`/etc/security/limits.conf` is applied by `pam_limits` for login sessions, NOT systemd services. Use `LimitNOFILE=`, `MemoryMax=`, and `CPUQuota=` in systemd unit drop-ins."
+  },
+  {
+    id: "q87",
+    cert: "LFCS",
+    topic: "Linux Operations",
+    prompt: "What advantage does `Persistent=true` inside a `systemd` `.timer` unit provide over standard `crontab`?",
+    options: [
+      "It persists the timer even if the unit file is deleted",
+      "It automatically runs any missed scheduled execution immediately after the host recovers from downtime",
+      "It lets non-root users run jobs as root",
+      "It replaces `atd` for one-shot commands"
+    ],
+    answer: 1,
+    explain: "With `Persistent=true`, systemd records the last trigger timestamp on disk and immediately executes a missed run when the system boots back up."
+  },
+  {
+    id: "q88",
+    cert: "LFCS",
+    topic: "Linux Networking",
+    prompt: "You added `nftables` MASQUERADE NAT rules on a Linux router, but clients behind the router still cannot reach the internet. Which kernel parameter and persistence step are most commonly missed?",
+    options: [
+      "`net.ipv4.ip_forward = 1` in `/etc/sysctl.d/*.conf` (`sysctl --system`) AND saving `nft list ruleset > /etc/nftables.conf`",
+      "`vm.swappiness = 0` AND `systemctl restart chronyd`",
+      "`net.ipv4.conf.all.rp_filter = 1` AND `modprobe xfs`",
+      "`fs.file-max = 65535` AND `exportfs -rav`"
+    ],
+    answer: 0,
+    explain: "Without `net.ipv4.ip_forward = 1`, the Linux kernel drops forwarded packets between interfaces even when NAT rules are right; saving to `/etc/nftables.conf` ensures rules survive reboot."
+  },
+  {
+    id: "q89",
+    cert: "LFCS",
+    topic: "Linux Storage",
+    prompt: "After adding a new directory share to `/etc/exports` on an NFS server, which command activates the export without restarting the entire NFS service?",
+    options: ["mount -a -t nfs", "showmount --reload", "exportfs -rav", "systemctl reload autofs"],
+    answer: 2,
+    explain: "`exportfs -rav` re-exports all directories listed in `/etc/exports` (`-r` re-export, `-a` all, `-v` verbose), which you can confirm with `showmount -e localhost`."
+  },
+  {
+    id: "q90",
+    cert: "LFCS",
+    topic: "Linux Essential Commands",
+    prompt: "In Git, which command sequence creates a new branch `hotfix`, commits staged changes, and merges `hotfix` back into `main`?",
+    options: [
+      "`git branch -d hotfix && git push main`",
+      "`git checkout -b hotfix && git commit -m 'fix' && git checkout main && git merge hotfix`",
+      "`git init hotfix && git add . && git rebase --delete`",
+      "`git clone hotfix main && git commit -a`"
+    ],
+    answer: 1,
+    explain: "`git checkout -b hotfix` (or `git switch -c hotfix`) creates and switches to the branch; switching back to `main` and running `git merge hotfix` integrates the commit."
+  },
+
+  // ==================== NEW CKA QUESTIONS (q91-q98 -> 35 CKA TOTAL, HEAVY TROUBLESHOOTING!) ====================
+  {
+    id: "q91",
+    cert: "CKA",
+    topic: "Cluster Architecture",
+    prompt: "In modern Linux Foundation CKA/CKS/LFCS exams, what is the required terminal host workflow between tasks?",
+    options: [
+      "Stay on `base` for all tasks and switch clusters with `ssh` between worker nodes directly",
+      "Reboot `base` whenever a task environment slows down",
+      "From `base`, run the task infobox's `ssh <host>`, solve the task, and run `exit` back to `base` before the next task (never reboot `base` or SSH host-to-host)",
+      "Run `alias k=kubectl` on `base` once — it automatically syncs `.vimrc` and `$do` to every task host"
+    ],
+    answer: 2,
+    explain: "Each exam task runs on its own host accessed via `ssh <host>` from `base`. Always `exit` back to `base` between tasks; `k` + completion are preconfigured on every host, while custom `$do`/`.vimrc` edits do not carry across hosts."
+  },
+  {
+    id: "q92",
+    cert: "CKA",
+    topic: "Cluster Architecture",
+    prompt: "What happens if you run `kubectl create job calc --image=busybox -- sh -c 'echo hi' --dry-run=client -o yaml > job.yaml`?",
+    options: [
+      "It writes clean Job YAML into `job.yaml` without creating the Job",
+      "Everything after `--` is passed to the container command, so `kubectl` ACTUALLY CREATES the Job and writes `job.batch/calc created` into `job.yaml`!",
+      "`kubectl` rejects the command with an unknown flag error",
+      "It runs the container locally via `containerd`"
+    ],
+    answer: 1,
+    explain: "Always place `$do` (`--dry-run=client -o yaml`) BEFORE `--` (`kubectl create job calc --image=busybox $do -- sh -c 'echo hi' > job.yaml`)!"
+  },
+  {
+    id: "q93",
+    cert: "CKA",
+    topic: "Troubleshooting",
+    prompt: "After bootstrapping a node with `kubeadm init`, all control-plane static pods repeatedly crash-loop with cgroup errors in `journalctl -u kubelet`. What node-prep setting in `/etc/containerd/config.toml` is almost certainly wrong?",
+    options: [
+      "`SystemdCgroup = false` instead of `SystemdCgroup = true` (cgroup driver mismatch with `kubelet`)",
+      "`sandbox_image` points to `busybox`",
+      "`net.ipv4.ip_forward` is set to `1`",
+      "`overlay` module is loaded"
+    ],
+    answer: 0,
+    explain: "`kubelet` uses the `systemd` cgroup driver on modern Linux; leaving `SystemdCgroup = false` in `containerd` causes two cgroup managers to conflict and crash static pods."
+  },
+  {
+    id: "q94",
+    cert: "CKA",
+    topic: "Troubleshooting",
+    prompt: "You just ran `kubeadm init` cleanly on a fresh node, yet `kubectl get nodes` shows `NotReady` and `coredns` pods stay `Pending`. Why?",
+    options: [
+      "`kube-scheduler` is disabled on single-node clusters",
+      "No CNI network plugin (Calico, Cilium, Flannel) has been installed yet",
+      "`metrics-server` must be installed before nodes turn Ready",
+      "Swap must be re-enabled after `kubeadm init`"
+    ],
+    answer: 1,
+    explain: "Nodes remain `NotReady` (`NetworkPluginNotReady`) and CoreDNS stays `Pending` after `kubeadm init` until a CNI plugin drops its config into `/etc/cni/net.d/`."
+  },
+  {
+    id: "q95",
+    cert: "CKA",
+    topic: "Troubleshooting",
+    prompt: "A Service `web` has populated Endpoints (`10.244.1.8:8080`), pods are `1/1 Running`, and no NetworkPolicies exist — yet `curl http://web:80` returns `Connection refused`. Most likely bug?",
+    options: [
+      "CoreDNS is down",
+      "The container listens on port `80` inside the pod while the Service sets `targetPort: 8080` (port/targetPort mismatch)",
+      "The Service is `ClusterIP` instead of `LoadBalancer`",
+      "The Deployment has only 1 replica"
+    ],
+    answer: 1,
+    explain: "Populated endpoints + immediate `Connection refused` (not timeout!) means traffic reached the Pod IP, but nothing is listening on the Service's `targetPort`."
+  },
+  {
+    id: "q96",
+    cert: "CKA",
+    topic: "Troubleshooting",
+    prompt: "During a minor-version `kubeadm` upgrade from `v1.36` to `v1.37`, `apt-cache madison kubeadm` only lists `1.36.x` packages. What step did you miss?",
+    options: [
+      "Running `kubeadm upgrade plan` before `apt-get update`",
+      "Updating the minor version URL (`/v1.36/` → `/v1.37/`) in `/etc/apt/sources.list.d/kubernetes.list` and running `apt-get update`",
+      "Uncordoning the control-plane node first",
+      "Deleting `/etc/kubernetes/admin.conf`"
+    ],
+    answer: 1,
+    explain: "`pkgs.k8s.io` hosts each Kubernetes minor release in its own versioned repository path — you must update `/v1.36/` to `/v1.37/` before running `apt-get update`."
+  },
+  {
+    id: "q97",
+    cert: "CKA",
+    topic: "Cluster Architecture",
+    prompt: "When creating a `CertificateSigningRequest` (CSR) to onboard a human user `jane` for `kubectl` access, which `signerName` and `usages` are required?",
+    options: [
+      "`signerName: kubernetes.io/kubelet-serving` and `usages: [\"server auth\"]`",
+      "`signerName: kubernetes.io/kube-apiserver-client` and `usages: [\"client auth\"]`",
+      "`signerName: kubernetes.io/legacy-unknown` and `usages: [\"code signing\"]`",
+      "`signerName: cert-manager.io/issuer` and `usages: [\"any\"]`"
+    ],
+    answer: 1,
+    explain: "User client certificates require `signerName: kubernetes.io/kube-apiserver-client`, `usages: [\"client auth\"]`, single-line `base64 -w 0` request data, and `kubectl certificate approve`."
+  },
+  {
+    id: "q98",
+    cert: "CKA",
+    topic: "Cluster Architecture",
+    prompt: "In a 3-node vs 2-node HA `etcd` control plane, why is a 2-node etcd cluster strictly WORSE for availability than a 1-node cluster?",
+    options: [
+      "2-node etcd uses double the TLS certificates",
+      "Raft quorum is `floor(N/2) + 1`: for N=2 quorum is 2 (0 fault tolerance — losing EITHER node breaks the cluster!), while N=3 has quorum 2 (survives 1 node failure)",
+      "etcd does not support even port numbers",
+      "kubeadm forbids `--control-plane-endpoint` on 2 nodes"
+    ],
+    answer: 1,
+    explain: "Raft consensus requires a strict majority (`floor(N/2)+1`). Always run odd numbers of etcd members (3 tolerates 1 failure; 5 tolerates 2)."
+  },
+
+  // ==================== NEW CKS QUESTIONS (q99-q105 -> 35 CKS TOTAL) ====================
+  {
+    id: "q99",
+    cert: "CKS",
+    topic: "Cluster Setup",
+    prompt: "What happens on a standard `kubeadm` cluster if you set `--anonymous-auth=false` on `kube-apiserver` without updating its `livenessProbe`/`readinessProbe`?",
+    options: [
+      "Nothing — kubelet probes always bypass API authentication",
+      "`kubelet`'s unauthenticated `/livez` and `/readyz` HTTP probes receive `401 Unauthorized`, causing `kubelet` to kill and restart `kube-apiserver` repeatedly",
+      "Only worker nodes lose connectivity while the control plane stays healthy",
+      "`etcd` stops accepting writes"
+    ],
+    answer: 1,
+    explain: "Classic `kubeadm` CKS trap! Unlike `kubelet` (where `authentication.anonymous.enabled: false` is always safe), `kube-apiserver`'s static pod probes hit `/livez` and `/readyz` unauthenticated by default."
+  },
+  {
+    id: "q100",
+    cert: "CKS",
+    topic: "System Hardening",
+    prompt: "Your hardened Pod has BOTH `readOnlyRootFilesystem: true` AND a Localhost AppArmor profile `deny-write`. Why is `kubectl exec <pod> -- touch /tmp/x` an INVALID test of AppArmor, and what IS the real proof?",
+    options: [
+      "`touch /tmp/x` fails from `readOnlyRootFilesystem` even if AppArmor is broken; prove AppArmor is active by verifying `cat /proc/1/attr/current` outputs `deny-write (enforce)`",
+      "`touch` is exempt from AppArmor; only `dd` triggers AppArmor",
+      "Check `kubectl get pod -o wide` for the `APPARMOR` column",
+      "Check `dmesg` inside the container"
+    ],
+    answer: 0,
+    explain: "Reading `/proc/1/attr/current` asks the kernel directly for PID 1's active AppArmor profile (`deny-write (enforce)`), and testing writes on a writable `emptyDir` confirms denial independently of `readOnlyRootFilesystem`."
+  },
+  {
+    id: "q101",
+    cert: "CKS",
+    topic: "Minimize Microservice Vulnerabilities",
+    prompt: "Why do Kubernetes docs mark `aescbc` as NOT recommended for new etcd `EncryptionConfiguration` setups, and which providers are preferred?",
+    options: [
+      "`aescbc` only supports 16-byte keys; prefer `identity`",
+      "`aescbc` is vulnerable to padding oracle attacks; prefer `kms` (v2), `secretbox`, or `aesgcm` (with key rotation)",
+      "`aescbc` cannot encrypt Secrets larger than 64 KiB; prefer `base64`",
+      "`aescbc` was removed in Kubernetes v1.30"
+    ],
+    answer: 1,
+    explain: "Kubernetes documentation explicitly discourages `aescbc` for new clusters in favor of `kms` v2 (external envelope encryption), `secretbox` (strongest static local key), or `aesgcm`."
+  },
+  {
+    id: "q102",
+    cert: "CKS",
+    topic: "Cluster Setup",
+    prompt: "In a `CiliumNetworkPolicy` (`cilium.io/v2`), how do you restrict L7 HTTP ingress on TCP port `8080` to `GET /health` from `app=web` pods in namespace `frontend`?",
+    options: [
+      "Use `fromEndpoints` with `matchLabels: { app: web, io.kubernetes.pod.namespace: frontend }` and `toPorts` with string `port: \"8080\"` + `rules.http: [{ method: GET, path: /health }]`",
+      "Use standard `NetworkPolicy` with an annotation `cilium.io/http-path: /health`",
+      "Use `ipBlock` with integer `port: 8080` and `l7Rules`",
+      "Cilium only enforces L3/L4 policies and requires Istio for HTTP paths"
+    ],
+    answer: 0,
+    explain: "`CiliumNetworkPolicy` natively enforces L7 HTTP/DNS rules via eBPF + Envoy (`port` is a string like `\"8080\"`, and cross-namespace matching uses `io.kubernetes.pod.namespace`)."
+  },
+  {
+    id: "q103",
+    cert: "CKS",
+    topic: "Cluster Hardening",
+    prompt: "What is the modern, security-hardened way to obtain a short-lived JWT for ServiceAccount `ci-bot` in namespace `deploy` instead of creating a static Secret token?",
+    options: [
+      "kubectl get sa ci-bot -n deploy -o jsonpath='{.secrets[0].name}'",
+      "kubectl create secret generic ci-token --type=kubernetes.io/service-account-token",
+      "kubectl create token ci-bot -n deploy --duration=10m",
+      "kubeadm token create --serviceaccount=deploy:ci-bot"
+    ],
+    answer: 2,
+    explain: "`kubectl create token` calls the TokenRequest API to mint a short-lived, audience-bound JWT rather than an infinite-lifetime Secret stored in etcd."
+  },
+  {
+    id: "q104",
+    cert: "CKS",
+    topic: "Supply Chain Security",
+    prompt: "Which two commands generate an SPDX SBOM with the Kubernetes SIG `bom` CLI (docs allowed in CKS!) and verify a `cosign`-signed container image?",
+    options: [
+      "`bom generate --image <img > --output sbom.spdx`  &&  `cosign verify --key cosign.pub <img@sha256:...>`",
+      "`bom scan <img >`  &&  `cosign check-cert <img >`",
+      "`kubectl bom <img >`  &&  `trivy cosign <img >`",
+      "`spdx-gen <img >`  &&  `openssl cosign <img >`"
+    ],
+    answer: 0,
+    explain: "`bom generate --image ...` creates an SPDX SBOM (and `kubernetes-sigs.github.io/bom/cli-reference/` is allowed in CKS), while `cosign verify --key cosign.pub <image@sha256:...>` cryptographically verifies the image signature."
+  },
+  {
+    id: "q105",
+    cert: "CKS",
+    topic: "Monitoring & Runtime Security",
+    prompt: "On a CKS exam node, `systemctl status falco` reports `Unit falco.service could not be found`, yet Falco alerts are still firing. What should you check?",
+    options: [
+      "Falco runs strictly inside `kube-apiserver`",
+      "Run `systemctl list-units '*falco*'` — modern Falco installations frequently run under `falco-modern-bpf.service` (or as a DaemonSet pod)",
+      "Falco has been renamed to `apparmor-bpf.service`",
+      "Falco only starts when `audit.log` is enabled"
+    ],
+    answer: 1,
+    explain: "Modern Falco packages use eBPF driver-specific systemd units like `falco-modern-bpf.service` (or run as a DaemonSet). Always check `systemctl list-units '*falco*'` before restarting or reading journal logs!"
   }
 ];

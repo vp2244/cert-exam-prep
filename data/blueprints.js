@@ -5,51 +5,51 @@ window.EXAM_DATA.blueprints = [
     id: "LFCS",
     name: "Linux Foundation Certified System Administrator",
     shortName: "LFCS",
-    tagline: "Distribution-agnostic Linux administration, storage, networking, and security under live terminal pressure.",
-    format: "100% Performance-Based (Live Terminal)",
+    tagline: "Distribution-agnostic Linux administration, storage, networking, boot recovery, and security under live terminal pressure.",
+    format: "100% Performance-Based (Live Terminal, Per-Task SSH Hosts)",
     duration: "120 minutes",
     passingScore: "67%",
     validity: "2 years",
-    prereqs: "None (Recommended first certification — builds Linux speed needed for CKA & CKS node triage)",
+    prereqs: "None (Recommended Checkpoint #1 — sit right after Week 2–3 before starting CKA)",
     allowedResources: [
-      { label: "Local man pages & /usr/share/doc", url: "https://man7.org/linux/man-pages/", note: "NO external internet/browser docs allowed in LFCS — use local man, man -k, --help, and /usr/share/doc inside the terminal" },
-      { label: "Official LF Allowed Resources Policy", url: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed", note: "Check latest official LFCS rules before exam day" }
+      { label: "Local man pages & /usr/share/doc ONLY", url: "https://man7.org/linux/man-pages/", note: "NO external browser docs or internet cheatsheets allowed in LFCS — rely on local man, man -k, --help, and /usr/share/doc" },
+      { label: "Official LF Allowed Resources Policy", url: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed", note: "Check exact current exam rules before test day" }
     ],
     domains: [
       {
         name: "Operations Deployment",
         weight: 25,
         topics: [
+          "Recover from boot & filesystem failures (GRUB, rescue/emergency targets, root password reset, fsck/xfs_repair)",
           "Configure kernel parameters at runtime (sysctl -w) and persistently (/etc/sysctl.d/*.conf)",
-          "Manage systemd units, targets, drop-in overrides, timers, and journald persistence",
-          "Schedule tasks with cron (/etc/crontab, crontab -e), anacron, and at",
+          "Manage systemd units, drop-in overrides, targets, timers, and journald persistence",
+          "Schedule jobs with cron (/etc/crontab, crontab -e), anacron, at, and systemd timers",
           "Manage software repositories and packages (apt/dpkg or dnf/rpm)",
-          "Create and manage containers (podman/docker) and virtual machines (libvirt/virsh)",
-          "Configure and troubleshoot Mandatory Access Control (SELinux contexts/booleans or AppArmor profiles)"
+          "Create and manage containers (podman/docker: ports, volumes, restart policies) and VMs (libvirt/virsh/virt-install)",
+          "Configure Mandatory Access Control (SELinux contexts/booleans or AppArmor profiles)"
         ]
       },
       {
         name: "Networking",
         weight: 25,
         topics: [
-          "Configure IPv4/IPv6 addresses, static routes, bridges, and bonding (ip, nmcli, netplan)",
-          "Configure hostname resolution (/etc/hosts, /etc/resolv.conf, systemd-resolved, dig/nslookup)",
-          "Configure packet filtering, port redirection, and NAT (iptables, nftables, firewalld, ufw)",
+          "Configure IPv4/IPv6 addresses, persistent static routes, bridges, and network bonding (ip, nmcli, netplan)",
+          "Configure hostname resolution (/etc/hosts, /etc/resolv.conf, systemd-resolved, getent, dig)",
+          "Configure packet filtering, port redirection, and NAT (nftables, iptables, firewalld, ufw — NEVER block 8080, 4505, 4506!)",
           "Configure and harden OpenSSH server & client (/etc/ssh/sshd_config, keys, port forwarding)",
           "Configure time synchronization (chrony / systemd-timesyncd)",
-          "Configure reverse proxies and basic load balancing (nginx / haproxy)"
+          "Configure reverse proxies and load balancers (nginx upstream / HAProxy)"
         ]
       },
       {
         name: "Storage",
         weight: 20,
         topics: [
-          "Create/resize partitions (fdisk, parted, gdisk) and filesystems (mkfs.ext4, mkfs.xfs)",
+          "Create/resize partitions (fdisk, parted, gdisk), filesystems (mkfs.ext4/xfs), repair & tuning (fsck, xfs_repair, tune2fs)",
           "Manage LVM: Physical Volumes (pvcreate), Volume Groups (vgcreate/vgextend), Logical Volumes (lvcreate/lvextend -r)",
-          "Configure persistent mounts via UUID in /etc/fstab and validate safely with mount -a / findmnt --verify",
-          "Create and manage swap partitions/files (mkswap, swapon, /etc/fstab)",
-          "Configure and mount network filesystems (NFS exports, showmount, autofs) and troubleshoot inode/disk exhaustion",
-          "Monitor storage I/O performance (iostat, iotop, lsblk, blkid)"
+          "Configure persistent mounts via UUID in /etc/fstab (mount -a / findmnt --verify), swap, tmpfs, /proc & /sys",
+          "Configure NFS server (/etc/exports), NFS/SMB(CIFS) mounts, autofs automounter, and iSCSI/NBD network block devices",
+          "Troubleshoot disk space, inodes, deleted-open files (lsof +L1), and monitor I/O performance (iostat, lsblk, blkid)"
         ]
       },
       {
@@ -58,80 +58,78 @@ window.EXAM_DATA.blueprints = [
         topics: [
           "Text processing & pipelines: grep -E, sed, awk, cut, sort, uniq, xargs, tee, redirection (2>&1)",
           "File search & archives: find (-name, -type, -size, -perm, -mtime, -exec), tar (czf/cjf/cJf/xvf), rsync",
-          "Basic Git operations: clone, status, add, commit, branch, checkout, merge, log, diff",
-          "SSL/TLS certificate generation and inspection with openssl (CSR, self-signed, x509 -dates -subject)",
-          "Process & performance diagnostics: ps, top/htop, nice/renice, kill/pkill, vmstat, free, uptime, lsof"
+          "Basic Git workflows: init, clone, status, add, commit, branch, checkout/switch, merge, log, diff",
+          "SSL/TLS certificates with openssl: private keys, CSRs, self-signed & local CA signing, x509 inspection, s_client debugging",
+          "Process & resource limits: ps, top, nice/renice, kill, vmstat, ulimit, systemd MemoryMax/CPUQuota"
         ]
       },
       {
         name: "Users and Groups",
         weight: 10,
         topics: [
-          "Manage local users & groups (useradd, usermod, groupadd, passwd, chage, /etc/skel)",
+          "Manage local users & groups (useradd, usermod -aG, groupadd, passwd, chage, /etc/skel)",
           "Configure sudo privileges safely with visudo and /etc/sudoers.d/ drop-ins",
           "Set standard permissions, special bits (SUID 4, SGID 2, Sticky 1), umask, and POSIX ACLs (setfacl/getfacl)",
-          "Configure user resource limits (/etc/security/limits.conf, ulimit) and shell profiles (/etc/profile.d/)",
-          "Understand PAM authentication flow and LDAP/SSSD integration basics"
+          "Configure user resource limits (/etc/security/limits.conf) and personal/system shell profiles (/etc/profile.d/)",
+          "Understand PAM authentication and LDAP/SSSD integration for centralized user/group accounts"
         ]
       }
     ],
     examTips: [
-      "Always verify persistence across reboot: test /etc/fstab with `mount -a` BEFORE finishing (a bad fstab breaks boot!), and put sysctl settings in `/etc/sysctl.d/*.conf` + run `sysctl --system`.",
-      "Never edit `/etc/sudoers` directly with vim — always use `visudo -f /etc/sudoers.d/<name>` so syntax errors don't lock you out.",
-      "Before restarting `sshd`, run `sshd -t` to validate syntax and keep a second terminal open so you never lock yourself out.",
-      "Use `lvextend -r -L +2G /dev/vg/lv` (`-r` automatically resizes ext4 or xfs filesystems in one step — zero risk of forgetting `resize2fs`/`xfs_growfs`)."
+      "CRITICAL EXAM HAZARD: Official LFCS instructions explicitly warn — DO NOT block incoming TCP ports 8080, 4505, or 4506! Always allow 8080/tcp, 4505/tcp, and 4506/tcp before enabling any firewall, and never redirect port 8080.",
+      "Task Host Workflow: You land on `base` (NEVER reboot `base`!). For each task, run the `ssh <host>` command in the task infobox, solve the task, and run `exit` back to `base` before moving on — never SSH from one task host to another.",
+      "Always verify persistence across reboot: test `/etc/fstab` with `findmnt --verify && mount -a`, put sysctl params in `/etc/sysctl.d/*.conf` + `sysctl --system`, and validate SSH with `sshd -t` before reloading.",
+      "Use `lvextend -r -L +2G /dev/vg/lv` (`-r` resizes ext4 or xfs automatically) and `visudo -f /etc/sudoers.d/<name>` so syntax mistakes never lock you out."
     ]
   },
   {
     id: "CKA",
     name: "Certified Kubernetes Administrator",
     shortName: "CKA",
-    tagline: "Cluster lifecycle, troubleshooting, networking (Gateway API + Ingress + NetPol), Helm/Kustomize, CRDs, and autoscaling.",
-    format: "100% Performance-Based (15–20 Live Cluster Tasks)",
+    tagline: "Kubernetes v1.37 cluster lifecycle, troubleshooting, Gateway API, Helm/Kustomize, CRDs/Operators, HPA, and storage.",
+    format: "100% Performance-Based (Kubernetes v1.37 · Per-Task SSH Hosts)",
     duration: "120 minutes",
     passingScore: "66%",
     validity: "2 years",
-    prereqs: "Strong Linux CLI & networking fundamentals (LFCS skills directly accelerate the 30% Troubleshooting domain)",
+    prereqs: "Strong Linux CLI & networking fundamentals (Checkpoint #2 — sit right after Week 6; required prerequisite for CKS)",
     allowedResources: [
-      { label: "Kubernetes Official Docs", url: "https://kubernetes.io/docs/", note: "Primary allowed exam reference — know where YAML templates live" },
-      { label: "Helm Official Docs", url: "https://helm.sh/docs/", note: "Allowed in CKA for Helm install/upgrade/template tasks" },
-      { label: "Kubernetes Gateway API Docs", url: "https://gateway-api.sigs.k8s.io/", note: "Allowed in CKA for GatewayClass, Gateway, and HTTPRoute" },
-      { label: "Kubernetes Blog", url: "https://kubernetes.io/blog/", note: "Permitted during exam" }
+      { label: "Kubernetes Official Docs & kubectl Quick Reference", url: "https://kubernetes.io/docs/reference/kubectl/quick-reference/", note: "Primary allowed exam reference inside the PSI VM browser (includes official kubectl Cheat Sheet!)" },
+      { label: "Kubernetes Blog", url: "https://kubernetes.io/blog/", note: "Permitted inside PSI VM browser" },
+      { label: "Helm Official Docs", url: "https://helm.sh/docs/", note: "Allowed in CKA for Helm install/upgrade/template/rollback tasks" },
+      { label: "Kubernetes Gateway API Docs", url: "https://gateway-api.sigs.k8s.io/", note: "Allowed in CKA for GatewayClass, Gateway, HTTPRoute, TLS & filters" },
+      { label: "Official LF Allowed Resources Policy", url: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed", note: "No personal notes, cheatsheets, or personal browser bookmarks allowed" }
     ],
     domains: [
       {
         name: "Troubleshooting",
         weight: 30,
         topics: [
-          "Evaluate cluster and node logging (journalctl -u kubelet, /var/log/pods, crictl logs)",
-          "Diagnose broken control plane static pods (/etc/kubernetes/manifests/*.yaml) & certificate issues",
-          "Fix Node NotReady (kubelet service, kubelet config.yaml, containerd runtime, disk/memory pressure)",
-          "Troubleshoot application failures (CrashLoopBackOff, ImagePullBackOff, OOMKilled, probe failures, Pending pods)",
-          "Troubleshoot Services, CoreDNS resolution, Endpoints/EndpointSlices, Ingress, Gateway API, and CNI networking",
-          "Monitor cluster and pod resource usage (kubectl top nodes/pods, Metrics Server diagnostics)"
+          "Troubleshoot clusters, nodes (Node NotReady, kubelet, containerd), and control plane static pods (/etc/kubernetes/manifests)",
+          "Evaluate cluster, node, and container logs (journalctl -u kubelet, crictl logs, kubectl logs --previous)",
+          "Troubleshoot application failures (CrashLoopBackOff, ImagePullBackOff, OOMKilled Exit 137, Pending pods, probe failures)",
+          "Troubleshoot Services, EndpointSlices, CoreDNS Corefile/resolution, Ingress, Gateway API, NetworkPolicies, and CNI",
+          "Monitor cluster and application resource usage (kubectl top, Metrics Server, HPA <unknown> diagnostics)"
         ]
       },
       {
         name: "Cluster Architecture, Installation & Configuration",
         weight: 25,
         topics: [
-          "Manage Role-Based Access Control (RBAC): Roles, ClusterRoles, Bindings, ServiceAccounts, kubectl auth can-i",
-          "Install & configure clusters using kubeadm; join worker/control-plane nodes; prepare OS prerequisites (sysctl, swap, containerd)",
-          "Upgrade Kubernetes clusters safely with kubeadm (control plane first, then drain/upgrade/uncordon workers)",
-          "Implement etcd backup (etcdctl snapshot save) and disaster recovery restore (etcdutl/etcdctl snapshot restore)",
-          "Use Helm (repo, install, upgrade, values, rollback, uninstall) and Kustomize (kubectl apply -k, bases, overlays, patches)",
-          "Understand and inspect CRDs (CustomResourceDefinitions), Custom Resources, and Operators"
+          "Manage RBAC (Roles, ClusterRoles, Bindings, ServiceAccounts) and user certs via CertificateSigningRequest (CSR) + kubeconfig",
+          "Prepare underlying Linux nodes (modules, sysctl, containerd SystemdCgroup, pkgs.k8s.io v1.37) and bootstrap/join clusters with kubeadm",
+          "Implement High Availability control planes (--control-plane-endpoint, --upload-certs) and kubeadm upgrades (v1.37)",
+          "Understand CNI/CSI/CRI interfaces, install a CNI plugin, and use Helm & Kustomize to install/manage cluster components",
+          "Understand CRDs, install/configure Operators, and understand etcd backup/restore (still practical even post-Feb 2025 syllabus update)"
         ]
       },
       {
         name: "Services & Networking",
         weight: 20,
         topics: [
-          "Understand cluster networking model and install/troubleshoot CNI plugins (Calico, Flannel, Cilium)",
-          "Create and debug Services: ClusterIP, NodePort, LoadBalancer, Headless Services, and ExternalName",
-          "Configure Ingress resources (host/path routing, IngressClass, TLS) AND Gateway API (GatewayClass, Gateway, HTTPRoute)",
-          "Configure and troubleshoot CoreDNS and pod DNS behavior (/etc/resolv.conf, ndots)",
-          "Implement and debug NetworkPolicies (default-deny, namespaceSelector, podSelector, ipBlock, DNS egress)"
+          "Understand cluster networking, CNI plugins (Calico, Flannel, Cilium), and CoreDNS configuration",
+          "Create and debug Services (ClusterIP, NodePort, LoadBalancer, Headless, ExternalName)",
+          "Configure Ingress resources (host/path/TLS/IngressClass) AND Gateway API (GatewayClass, Gateway TLS, HTTPRoute filters/splits)",
+          "Implement and troubleshoot NetworkPolicies (default-deny, AND vs OR selectors, namespaceSelector, DNS egress)"
         ]
       },
       {
@@ -139,10 +137,9 @@ window.EXAM_DATA.blueprints = [
         weight: 15,
         topics: [
           "Manage Deployments, rolling updates, maxSurge/maxUnavailable, pause/resume, and rollbacks",
-          "Configure ConfigMaps, Secrets, environment variables, volume mounts, and multi-container patterns (init/sidecar)",
-          "Configure HorizontalPodAutoscaler (HPA v2), resource requests/limits, LimitRanges, and ResourceQuotas",
-          "Control scheduling: nodeSelector, nodeName, taints & tolerations, node/pod affinity & anti-affinity, DaemonSets, Static Pods",
-          "Manage StatefulSets (volumeClaimTemplates, stable DNS), Jobs, CronJobs, and PodDisruptionBudgets"
+          "Configure ConfigMaps, Secrets, multi-container patterns (initContainers, native sidecars), Jobs, CronJobs, StatefulSets, DaemonSets",
+          "Configure workload autoscaling (HPA v2, Metrics Server), resource requests/limits, QoS, LimitRanges, ResourceQuotas, PriorityClasses",
+          "Control scheduling: nodeSelector, taints & tolerations, node/pod affinity & anti-affinity, Static Pods, PodDisruptionBudgets"
         ]
       },
       {
@@ -152,141 +149,137 @@ window.EXAM_DATA.blueprints = [
           "Configure StorageClasses (provisioner, reclaimPolicy, volumeBindingMode: WaitForFirstConsumer, allowVolumeExpansion)",
           "Create and bind PersistentVolumes (PV) and PersistentVolumeClaims (PVC) matching capacity, accessModes, and storageClassName",
           "Understand volume types (emptyDir, hostPath, projected, configMap, secret, CSI) and dynamic vs static provisioning",
-          "Expand PVCs and troubleshoot stuck Pending PVCs or Terminating PVs (finalizers)"
+          "Expand PVCs and troubleshoot stuck Pending PVCs or Released PVs"
         ]
       }
     ],
     examTips: [
-      "ALWAYS run the provided `kubectl config use-context <ctx>` command at the top of EVERY question — working in the wrong cluster context gives 0 points.",
-      "Spend the first 60 seconds setting up `alias k=kubectl`, `export do='--dry-run=client -o yaml'`, and `~/.vimrc` (`set ts=2 sw=2 et`). Never write YAML from scratch when `k create ... $do > file.yaml` generates 80% of it!",
+      "Task Host Workflow: Each exam task runs on its own dedicated host. Always run the exact `ssh <host>` command from the task infobox (and any `kubectl config use-context` if specified), solve the task, and run `exit` back to `base` before starting the next task. Never SSH directly between task hosts or reboot `base`.",
+      "On every task host, `alias k=kubectl` and bash completion are ALREADY configured! Note that personal shell exports (`$do`) or `~/.vimrc` edits do NOT carry over to other task hosts — keep `~/.vimrc` minimal if you even need it, or type `--dry-run=client -o yaml` fast.",
       "Use `kubectl explain <resource>.<field> --recursive` right in the terminal instead of losing minutes hunting through browser tabs.",
-      "Flag any question taking over 7 minutes and move on. High-weight troubleshooting tasks (8–13% each) are worth far more than getting stuck on a 4% question."
+      "Standard exam registrations include 2 Killer.sh simulator sessions (note: `-SINGLE` registrations do NOT include Killer.sh). Flag any task taking >7 minutes and return after banking easier points."
     ]
   },
   {
     id: "CKS",
     name: "Certified Kubernetes Security Specialist",
     shortName: "CKS",
-    tagline: "Hardening clusters, hosts, microservices, software supply chains (SBOM/Trivy/ImagePolicyWebhook), and runtime threat detection (Falco/Audit).",
-    format: "100% Performance-Based (15–16 Security & Hardening Tasks)",
+    tagline: "Kubernetes v1.37 cluster/system hardening, microservice isolation, supply chain (SBOM/bom/Trivy/cosign/ImagePolicyWebhook), Falco & Audit.",
+    format: "100% Performance-Based (Kubernetes v1.37 · Per-Task SSH Hosts)",
     duration: "120 minutes",
     passingScore: "67%",
     validity: "2 years",
-    prereqs: "Active CKA certification is REQUIRED before sitting CKS. Strong Linux security & K8s control-plane mastery essential.",
+    prereqs: "Active CKA certification is STRICTLY REQUIRED before sitting CKS (Checkpoint #3 — sit after Week 9–10)",
     allowedResources: [
-      { label: "Kubernetes Official Docs & Cheat Sheet", url: "https://kubernetes.io/docs/reference/kubectl/quick-reference/", note: "Official kubectl Quick Reference / Cheat Sheet IS inside kubernetes.io/docs and allowed!" },
+      { label: "Kubernetes Official Docs & kubectl Quick Reference", url: "https://kubernetes.io/docs/reference/kubectl/quick-reference/", note: "Primary allowed exam reference inside the PSI VM browser" },
       { label: "Kubernetes Blog", url: "https://kubernetes.io/blog/", note: "Permitted inside PSI VM browser" },
-      { label: "Falco Official Docs", url: "https://falco.org/docs/", note: "Allowed in CKS for Falco rules, macros, and fields" },
-      { label: "Cilium & Istio Official Docs", url: "https://docs.cilium.io/", note: "Both docs.cilium.io and istio.io/latest/docs are allowed in CKS" },
-      { label: "etcd, NGINX Ingress & bom Docs", url: "https://etcd.io/docs/", note: "etcd.io/docs, kubernetes-sigs.github.io/bom/cli-reference, and ingress-nginx docs are allowed" },
-      { label: "Official LF Allowed Resources Policy", url: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed", note: "Always verify the exact current list before exam day (no personal notes/cheatsheets/bookmarks)" }
+      { label: "Falco Official Docs", url: "https://falco.org/docs/", note: "Allowed in CKS for Falco rules, override: syntax, macros, and fields" },
+      { label: "Cilium & Istio Official Docs", url: "https://docs.cilium.io/", note: "Both docs.cilium.io (CiliumNetworkPolicy & encryption) and istio.io/latest/docs are allowed" },
+      { label: "etcd, NGINX Ingress & bom Docs", url: "https://kubernetes-sigs.github.io/bom/cli-reference/", note: "etcd.io/docs, kubernetes-sigs.github.io/bom/cli-reference, and ingress-nginx nginx-configuration docs are allowed" },
+      { label: "Note: Trivy Docs Are NOT Allowed", url: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed", note: "Know Trivy flags from memory or run `trivy --help` / `trivy image --help` inside the terminal!" }
     ],
     domains: [
       {
         name: "Minimize Microservice Vulnerabilities",
         weight: 20,
         topics: [
-          "Configure Pod Security Standards (PSS) via namespace Pod Security Admission labels (enforce/audit/warn: restricted/baseline)",
-          "Harden container securityContext: runAsNonRoot, readOnlyRootFilesystem, allowPrivilegeEscalation: false, drop ALL capabilities",
-          "Encrypt Kubernetes Secrets at rest in etcd (EncryptionConfiguration, aescbc, --encryption-provider-config, re-encrypting existing secrets)",
+          "Enforce Pod Security Standards (PSS) via namespace Pod Security Admission labels (enforce/audit/warn: restricted/baseline)",
+          "Harden container securityContext (runAsNonRoot, readOnlyRootFilesystem, allowPrivilegeEscalation: false, drop ALL caps)",
+          "Encrypt Kubernetes Secrets at rest in etcd (EncryptionConfiguration: kms v2, secretbox, aesgcm; aescbc not recommended for new setups)",
           "Use RuntimeClass & OS-level sandboxing (gVisor runsc / Kata Containers) for untrusted workloads",
-          "Implement Pod-to-Pod encryption using Cilium eBPF (WireGuard/IPsec) and mTLS using Istio PeerAuthentication (STRICT)",
-          "Enforce policy guardrails with ValidatingAdmissionPolicy (CEL) or OPA Gatekeeper"
+          "Implement Pod-to-Pod encryption via Cilium eBPF (WireGuard/IPsec) and Istio PeerAuthentication (security.istio.io/v1, STRICT mTLS)",
+          "Enforce policy guardrails with ValidatingAdmissionPolicy (CEL) and OPA Gatekeeper"
         ]
       },
       {
         name: "Supply Chain Security",
         weight: 20,
         topics: [
-          "Minimize base image footprint (distroless, alpine, multi-stage builds, non-root USER, pinning by SHA256 digest)",
-          "Scan images and manifests for CVEs using Trivy (trivy image --severity HIGH,CRITICAL)",
-          "Generate, inspect, and analyze Software Bill of Materials (SBOMs) in SPDX / CycloneDX formats (trivy image --format spdx-json, bom)",
-          "Sign and verify container images/artifacts (cosign, digest pinning)",
+          "Minimize base image footprint (multi-stage builds, distroless, non-root USER, pinning by SHA256 digest)",
+          "Scan images and manifests for CVEs using Trivy (know flags via `trivy --help`, NOT web docs!)",
+          "Generate & inspect SBOMs in SPDX / CycloneDX formats using `bom` CLI (docs allowed!) and `trivy image --format spdx-json`",
+          "Sign and verify container images/artifacts with `cosign` (key-based & digest verification)",
           "Configure ImagePolicyWebhook admission controller (AdmissionConfiguration, defaultAllow: false, kubeconfig, apiserver mount + flags)",
-          "Perform static analysis on Dockerfiles and Kubernetes YAML (kubesec, trivy config, kube-linter)"
+          "Enforce allowed registries via ValidatingAdmissionPolicy (CEL) and run static analysis (trivy config, kubesec, kube-linter)"
         ]
       },
       {
         name: "Monitoring, Logging, and Runtime Security",
         weight: 20,
         topics: [
-          "Detect runtime threats using Falco: inspect logs, filter alerts, write/override rules in /etc/falco/falco_rules.local.yaml",
-          "Configure Kubernetes API Audit Logging (AuditPolicy rules, stages, levels, --audit-policy-file, --audit-log-path, log rotation, hostPath volumeMount)",
-          "Investigate anomalous containers & processes: crictl ps/inspect, /proc/<pid>/cmdline, strace, ss, lsof, isolating/deleting compromised pods",
-          "Ensure immutability of containers at runtime (readOnlyRootFilesystem, emptyDir for /tmp, removing shells/package managers)"
+          "Detect runtime threats with Falco (`falco` or `falco-modern-bpf` unit): inspect logs, write local rules & modern `override:` blocks",
+          "Configure Kubernetes API Audit Logging (AuditPolicy top-down rules, levels, stages, hostPath mounts for policy + log dir)",
+          "Investigate anomalous containers & processes: crictl ps/inspect, /proc/<pid>/cmdline, strace, ss, lsof, isolating compromised pods",
+          "Ensure runtime container immutability (readOnlyRootFilesystem + emptyDir scratch mounts, removing shells/package managers)"
+        ]
+      },
+      {
+        name: "Cluster Setup",
+        weight: 15,
+        topics: [
+          "Use NetworkPolicies AND CiliumNetworkPolicy (L3/L4/L7) to restrict cluster-level access",
+          "Run CIS Kubernetes Benchmark audits with `kube-bench` (master, node, etcd targets) and remediate FAIL items safely",
+          "Configure Ingress with TLS termination (complete YAML + `curl -k --resolve` verification)",
+          "Protect node metadata endpoints (169.254.169.254/32) via egress NetworkPolicies",
+          "Verify platform binary integrity with sha512sum against official Kubernetes release hashes"
         ]
       },
       {
         name: "Cluster Hardening",
         weight: 15,
         topics: [
-          "Restrict access to Kubernetes API (--anonymous-auth=false, --authorization-mode=Node,RBAC, removing insecure ports/bindings)",
-          "Audit and minimize RBAC permissions (eliminate cluster-admin bindings, wildcard verbs/resources, secrets read access)",
-          "Harden ServiceAccounts (automountServiceAccountToken: false, dedicated SAs per workload, short-lived bound tokens)",
-          "Restrict access to kubelet API (readOnlyPort: 0, anonymous.enabled: false, webhook authorization)",
-          "Upgrade clusters safely to patch CVEs while maintaining control-plane availability"
+          "Restrict access to Kubernetes API (authorization-mode=Node,RBAC, NodeRestriction admission plugin, probe-safe auth hardening)",
+          "Audit and minimize RBAC permissions (eliminate cluster-admin bindings, wildcard verbs/resources, secrets list/watch)",
+          "Harden ServiceAccounts (automountServiceAccountToken: false, short-lived bound tokens via `kubectl create token`)",
+          "Restrict kubelet API (readOnlyPort: 0, anonymous.enabled: false, authorization.mode: Webhook)",
+          "Upgrade Kubernetes clusters safely (v1.37) to patch CVEs while maintaining control-plane availability"
         ]
       },
       {
         name: "System Hardening",
-        weight: 15,
-        topics: [
-          "Minimize host OS footprint: identify and disable unnecessary systemd services, remove unused packages, close open ports",
-          "Restrict kernel attack surface via AppArmor (apparmor_parser -q, aa-status, securityContext.appArmorProfile) and Seccomp (RuntimeDefault, Localhost)",
-          "Configure host-level firewalls (ufw/iptables) and kernel hardening sysctl parameters",
-          "Reduce IAM/host privilege exposure (avoid hostPID, hostNetwork, hostIPC, hostPath mounts)"
-        ]
-      },
-      {
-        name: "Cluster Setup",
         weight: 10,
         topics: [
-          "Run CIS Kubernetes Benchmark audits with kube-bench (master & node targets) and remediate FAIL items in apiserver, etcd, kubelet, controller-manager",
-          "Configure Ingress with TLS termination (kubernetes.io/tls Secret, spec.tls)",
-          "Restrict access to node metadata endpoints (169.254.169.254/32) using egress NetworkPolicies",
-          "Verify platform binary integrity with sha512sum against official Kubernetes release hashes"
+          "Minimize host OS footprint: disable unnecessary systemd services, remove unused packages, close exposed ports",
+          "Restrict kernel attack surface via AppArmor (`apparmor_parser -q`, `aa-status`, `securityContext.appArmorProfile`, verify via `/proc/1/attr/current`)",
+          "Configure Seccomp profiles (`RuntimeDefault` & `Localhost` under `/var/lib/kubelet/seccomp/`)",
+          "Reduce IAM/host privilege exposure (avoid hostPID, hostNetwork, hostIPC, hostPath mounts) and tighten host firewalls"
         ]
       }
     ],
     examTips: [
-      "ALWAYS back up `/etc/kubernetes/manifests/kube-apiserver.yaml` to `/root/backup/` BEFORE editing it! One bad flag or missing volumeMount takes down the entire API server.",
-      "When editing `kube-apiserver.yaml` to add files (AuditPolicy, EncryptionConfiguration, AdmissionConfiguration), you MUST add BOTH the `volume` (hostPath) AND the `volumeMount` — not just the CLI flag!",
-      "If `kube-apiserver` fails to restart after editing, inspect it directly via `crictl ps -a | grep kube-apiserver` and `crictl logs <container-id>` (since `kubectl` won't work while API server is down).",
-      "For Falco tasks, always put custom/overridden rules in `/etc/falco/falco_rules.local.yaml` (never overwrite default rules unless instructed) and validate with `falco -V /etc/falco/falco_rules.local.yaml`."
+      "Task Host Workflow: Always `ssh <host>` per the task infobox and `exit` back to `base` between tasks. Remember `k` + completion are preconfigured, while custom `.vimrc` or `$do` do not persist across hosts.",
+      "ALWAYS back up `/etc/kubernetes/manifests/kube-apiserver.yaml` to `/root/backup/` (OUTSIDE `/etc/kubernetes/manifests/`!) BEFORE editing. Remember BOTH the `volume` AND `volumeMount` when referencing new host files.",
+      "Watch out for the `--anonymous-auth=false` trap on `kubeadm` clusters: kubelet's `/livez` and `/readyz` probes hit the API server unauthenticated and get HTTP 401 if you flip anonymous auth off without adjusting probe auth!",
+      "If `kube-apiserver` fails to start, debug directly with `crictl ps -a | grep kube-apiserver`, `crictl logs <cid>`, and `journalctl -u kubelet -n 50`."
     ]
   }
 ];
 
 window.EXAM_DATA.speedToolkit = [
   {
-    title: "CKA & CKS First-60-Seconds Shell Setup",
+    title: "Exam Host Workflow & Per-Host Optional Shortcuts (CKA / CKS)",
     cert: "CKA",
-    description: "Run these immediately when your exam terminal opens. Saves 10–15 minutes across 16+ tasks and prevents YAML indentation errors.",
-    code: String.raw`# 1. Bash autocomplete & fast kubectl aliases
-source <(kubectl completion bash)
-alias k=kubectl
-complete -o default -F __start_kubectl k
+    description: "On modern LF exam hosts, `alias k=kubectl` and bash completion are ALREADY set up — but custom variables (`$do`) and `~/.vimrc` do NOT carry over across per-task SSH hosts. Keep this 1-liner handy only when a task involves heavy YAML editing.",
+    code: String.raw`# 0. ALWAYS follow the task infobox workflow:
+ssh <task-host-from-infobox>     # run from base; NEVER SSH task-host -> task-host!
+# ... solve and verify task ...
+exit                             # return to base before next task (NEVER reboot base!)
 
-# 2. Dry-run & instant delete variables
-export do="--dry-run=client -o yaml"
-export now="--force --grace-period=0"
+# 1. Verify preconfigured alias (already set on exam hosts):
+type k
 
-# 3. Clean YAML editing in Vim (2-space indent, spaces not tabs)
-cat <<'EOF' >> ~/.vimrc
-set tabstop=2
-set shiftwidth=2
-set expandtab
-set autoindent
-EOF
+# 2. Optional 1-line helper on a YAML-heavy task host:
+export do="--dry-run=client -o yaml" now="--force --grace-period=0"
+printf 'set ts=2 sw=2 et ai\n' >> ~/.vimrc
 
-# 4. Fast namespace switching helper
-alias kn='kubectl config set-context --current --namespace'`
+# 3. Fast namespace switch if working heavily in one namespace:
+k config set-context --current --namespace=<ns>`
   },
   {
-    title: "Imperative kubectl Generators (Never Write Boilerplate YAML)",
+    title: "Imperative kubectl Generators ($do MUST Go BEFORE -- !)",
     cert: "CKA",
-    description: "Generate valid specs in 3 seconds, redirect to a file, edit only the 3–4 lines needed, then apply.",
-    code: String.raw`# Pod with command & args
+    description: "Generate valid YAML skeletons in 3 seconds, redirect to a file, edit only what is needed, and apply. CRITICAL: Always place `$do` (`--dry-run=client -o yaml`) BEFORE `--`, because everything after `--` becomes the container command!",
+    code: String.raw`# Pod with command & args ($do BEFORE -- !)
 k run web --image=nginx:1.27 --port=80 $do > pod.yaml
 k run busy --image=busybox:1.36 --restart=Never $do -- sh -c "sleep 3600" > busy.yaml
 
@@ -299,22 +292,23 @@ k create cm app-cfg --from-literal=ENV=prod --from-file=app.conf $do > cm.yaml
 k create secret generic db-cred --from-literal=pass=s3cr3t $do > secret.yaml
 k create secret tls web-tls --cert=tls.crt --key=tls.key $do > tls.yaml
 
-# RBAC (Role, ClusterRole, Bindings, ServiceAccount)
+# RBAC (Role, ClusterRole, Bindings, ServiceAccount, Short-Lived Token)
 k create sa auditor -n dev
 k create role pod-reader --verb=get,list,watch --resource=pods -n dev $do > role.yaml
 k create rolebinding read-pods --role=pod-reader --serviceaccount=dev:auditor -n dev $do > rb.yaml
+k create token auditor -n dev --duration=10m
 
-# Job, CronJob, Ingress, HPA
-k create job calc --image=busybox -- sh -c "echo done" $do > job.yaml
-k create cronjob nightly --image=busybox --schedule="0 2 * * *" -- date $do > cj.yaml
+# Job, CronJob ($do BEFORE -- !), Ingress, HPA
+k create job calc --image=busybox $do -- sh -c "echo done" > job.yaml
+k create cronjob nightly --image=busybox --schedule="0 2 * * *" $do -- date > cj.yaml
 k create ing web --rule="app.local/api=api-svc:80,tls=web-tls" --class=nginx $do > ing.yaml
 k autoscale deploy api --cpu-percent=60 --min=2 --max=6 $do > hpa.yaml`
   },
   {
     title: "JSONPath, Custom Columns & Sorting Cheatsheet",
     cert: "CKA",
-    description: "Frequently tested in CKA for extracting node IPs, sorting pods by CPU/age/restarts, or listing PV capacities.",
-    code: String.raw`# Sort pods by restart count or creation timestamp
+    description: "Frequently tested in CKA for extracting node IPs, sorting pods by CPU/restarts, or listing PV capacities cleanly.",
+    code: String.raw`# Sort pods by restart count or events by creation timestamp
 k get pods -A --sort-by='.status.containerStatuses[0].restartCount'
 k get events -A --sort-by='.metadata.creationTimestamp'
 
@@ -336,7 +330,7 @@ k get secret db-cred -n prod -o jsonpath='{.data.pass}' | base64 -d; echo`
   {
     title: "CKS Control Plane Safety Net & Fast Forensics",
     cert: "CKS",
-    description: "Essential commands for safely editing static pods, recovering a crashed API server, and inspecting live container processes.",
+    description: "Essential commands for safely editing static pods, recovering a crashed API server, checking AppArmor enforcement, and tracing live container processes.",
     code: String.raw`# ALWAYS back up static pod manifests OUTSIDE /etc/kubernetes/manifests!
 mkdir -p /root/manifest-backups
 cp /etc/kubernetes/manifests/*.yaml /root/manifest-backups/
@@ -354,18 +348,23 @@ ls -la /proc/<pid>/exe
 cat /proc/<pid>/cmdline | tr '\0' ' '; echo
 ss -tulpn | grep <pid>
 
+# Prove AppArmor profile is truly enforced on a running pod (PID 1):
+k exec <pod> -n <ns> -- cat /proc/1/attr/current
+
 # Check Pod Security Admission labels on all namespaces
 k get ns --show-labels | grep pod-security`
   },
   {
-    title: "LFCS Rapid Triage & Verification One-Liners",
+    title: "LFCS Rapid Triage & Exam-Safe Verification One-Liners",
     cert: "LFCS",
-    description: "High-leverage Linux commands that solve or verify 80% of LFCS exam tasks cleanly.",
-    code: String.raw`# Disk & Inode check without crossing mountpoints
+    description: "High-leverage Linux commands that solve or verify LFCS exam tasks safely without locking yourself out.",
+    code: String.raw`# LFCS RULE: NEVER block incoming TCP ports 8080, 4505, or 4506!
+# Disk, Inode & Deleted-Open File check
 df -hT && df -i
 du -xhd1 /var | sort -h
+lsof +L1
 
-# Find files owned by user / SUID / large files and act safely
+# Find SUID binaries or large files without crossing filesystems
 find / -xdev -perm -4000 -type f 2>/dev/null
 find /var/log -xdev -type f -size +50M -exec ls -lh {} +
 
@@ -383,5 +382,127 @@ nft list ruleset   # or: ufw status verbose / firewall-cmd --list-all
 systemctl cat <unit>
 systemctl status <unit> --no-pager -l
 journalctl -u <unit> --since "15 min ago" --no-pager`
+  }
+];
+
+window.EXAM_DATA.deepInternals = [
+  {
+    id: "int-api-flow",
+    cert: "CKS",
+    title: "Kubernetes API Request Pipeline (Where Every CKS Control Sits)",
+    summary: "Almost every CKS security control hooks into one exact stage of the `kube-apiserver` request pipeline. Knowing the order makes debugging admission & auth failures effortless.",
+    diagram: String.raw`HTTP/TLS Request (kubectl / Pod / kubelet)
+   │
+   ▼  1. Authentication (AuthN)
+         X.509 Client Certs · ServiceAccount JWT (kubectl create token) · OIDC
+         ✗ Rejected if --anonymous-auth=false and unauthenticated (401)
+   │
+   ▼  2. Authorization (AuthZ)
+         --authorization-mode=Node,RBAC (Node authorizer for kubelets, RBAC for users/SAs)
+         ✗ Rejected if no additive allow rule matches (403)
+   │
+   ▼  3. Mutating Admission Controllers
+         DefaultStorageClass · ServiceAccount · Istio sidecar injection · MutatingWebhooks
+   │
+   ▼  4. Object Schema Validation (OpenAPI / CRD validation)
+   │
+   ▼  5. Validating Admission Controllers
+         NodeRestriction · PodSecurity (PSA) · ImagePolicyWebhook · ValidatingAdmissionPolicy (CEL)
+         ✗ Fail-closed deny stops object before persistence!
+   │
+   ▼  6. Encryption at Rest (EncryptionConfiguration: kms v2 / secretbox / aesgcm)
+   │
+   ▼  7. Persistence in etcd (/registry/<resource>/<ns>/<name>)
+         ↳ Every stage emits structured Audit Events per --audit-policy-file!`,
+    takeaway: "If a request returns **401**, look at AuthN (certs/tokens/anonymous-auth). If **403**, check AuthZ (RBAC `can-i`) OR Validating Admission (PSA, ImagePolicyWebhook, NodeRestriction, ValidatingAdmissionPolicy — read the error message carefully!)."
+  },
+  {
+    id: "int-linux-k8s",
+    cert: "LFCS",
+    title: "How Linux Kernel Primitives Power Kubernetes (Namespaces, cgroups v2 & KUBE-SVC)",
+    summary: "Containers are not VMs — they are regular Linux processes isolated by kernel namespaces, throttled/limited by cgroups v2, and routed by netfilter/iptables or eBPF.",
+    diagram: String.raw`1. Linux Namespaces  ──►  Pods & Containers
+   • net & ipc namespaces: SHARED by all containers in a Pod (same IP & localhost)
+   • mnt, pid, uts namespaces: ISOLATED per container (unless shareProcessNamespace: true)
+   • Inspect on worker node: lsns, ip netns, crictl inspect <cid>
+
+2. Linux cgroups v2  ──►  Requests, Limits & QoS Classes
+   • /sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/...
+   • requests.cpu   -> cpu.weight (relative share under contention)
+   • limits.cpu     -> cpu.max (CFS quota throttling — compressible, never kills)
+   • limits.memory  -> memory.max (incompressible — kernel OOMKiller sends SIGKILL -> Exit 137!)
+   • Guaranteed (req==lim) evicted LAST; BestEffort (no req/lim) evicted FIRST.
+
+3. iptables / eBPF   ──►  Kubernetes Services (kube-proxy vs Cilium)
+   • kube-proxy programs NAT chains on every node:
+     PREROUTING/OUTPUT -> KUBE-SERVICES -> KUBE-SVC-<hash> (random probability split)
+       -> KUBE-SEP-<hash> (DNAT to backing Pod IP:targetPort)
+   • Inspect live on a node: iptables-save -t nat | grep -A 5 KUBE-SVC
+   • Cilium replaces kube-proxy iptables chains with O(1) eBPF hash maps in the kernel.`,
+    takeaway: "When a Pod hits Exit 137, you are seeing Linux `memory.max` + kernel OOMKiller. When a Service times out despite Ready pods, inspect `EndpointSlices` and `KUBE-SVC` / Cilium service maps."
+  },
+  {
+    id: "int-pki-etcd",
+    cert: "CKA",
+    title: "kubeadm PKI Certificate Map & etcd Raft Quorum",
+    summary: "Understanding which CA signs which certificate and how Raft consensus calculates quorum lets you debug TLS errors and HA control planes calmly.",
+    diagram: String.raw`=== kubeadm PKI Hierarchy (/etc/kubernetes/pki/) ===
+1. ca.crt / ca.key (Main Kubernetes Cluster CA)
+   ├── apiserver.crt                  (Server TLS for kube-apiserver:6443)
+   ├── apiserver-kubelet-client.crt   (apiserver -> kubelet:10250)
+   ├── controller-manager.conf        (embedded client cert for controller-manager)
+   ├── scheduler.conf                 (embedded client cert for scheduler)
+   ├── admin.conf / super-admin.conf  (cluster-admin kubeconfigs)
+   └── kubelet client certs           (signed via CSR / node bootstrap)
+
+2. etcd/ca.crt / etcd/ca.key (Dedicated etcd CA)
+   ├── etcd/server.crt                (etcd client-facing TLS:2379)
+   ├── etcd/peer.crt                  (etcd member-to-member TLS:2380)
+   └── apiserver-etcd-client.crt      (kube-apiserver -> etcd:2379)
+
+3. front-proxy-ca.crt (Extension API Servers like metrics-server)
+   └── front-proxy-client.crt
+
+=== etcd Raft Quorum Formula: floor(N / 2) + 1 ===
+  Nodes (N) │ Quorum Needed │ Fault Tolerance (Max Failed Nodes)
+  ──────────┼───────────────┼────────────────────────────────────
+     1      │       1       │  0  (single point of failure)
+     2      │       2       │  0  (WORSE than 1 — either node down breaks quorum!)
+     3      │       2       │  1  (standard HA control plane)
+     4      │       3       │  1  (same tolerance as 3, more latency — avoid even numbers!)
+     5      │       3       │  2  (large HA clusters)
+
+# Inspect live etcd cluster members & health:
+ETCDCTL_API=3 etcdctl member list --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key -w table`,
+    takeaway: "Always run an **odd** number of etcd/control-plane nodes (3 or 5). If you lose quorum (e.g., 2 of 3 down), etcd becomes read-only/unavailable until quorum is restored or recovered from snapshot."
+  },
+  {
+    id: "int-homelab-ecosystem",
+    cert: "CKA",
+    title: "Real-World Practice Setup & Ecosystem Shifts (2025/2026)",
+    summary: "Beyond passing the exams, build clusters you can break safely and stay ahead of major Kubernetes ecosystem transitions.",
+    diagram: String.raw`1. Best Home Lab Setup: Build & Break kubeadm on 3 Linux VMs
+   • Use UTM / Multipass / Vagrant / Proxmox with 3 Ubuntu or Rocky VMs (1 CP + 2 workers).
+   • Snapshot VMs right after kubeadm init so you can break kubelet, etcd, AppArmor,
+     or kube-apiserver and revert in 10 seconds!
+   • For instant zero-setup browser labs: https://killercoda.com/ (free LFCS, CKA, CKS).
+
+2. Helm Home-Lab Caveat (Bitnami Free Catalog Cutback):
+   • Bitnami significantly restricted its free public image catalog in 2025, so older
+     tutorials using 'bitnami/nginx' may hit ImagePullBackOff in home labs!
+   • Practice Helm with active upstream charts instead:
+     helm repo add jetstack https://charts.jetstack.io
+     helm repo add cilium https://helm.cilium.io
+     helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
+
+3. Gateway API vs ingress-nginx Retirement:
+   • Community ingress-nginx is heading toward retirement in favor of Gateway API
+     (Envoy Gateway, Cilium Gateway, NGINX Gateway Fabric).
+   • Master GatewayClass + Gateway (TLS listeners) + HTTPRoute (filters, headers, canary
+     weights) + ReferenceGrant — it pays off BOTH on CKA and in production architecture.`,
+    takeaway: "Treat Killer.sh (included in standard registrations; NOT included in `-SINGLE` registrations) as your final dress rehearsal 3–5 days before each exam, and use a 3-VM `kubeadm` lab or Killercoda for daily break-and-fix practice."
   }
 ];

@@ -1,7 +1,7 @@
 window.EXAM_DATA = window.EXAM_DATA || {};
 
 window.EXAM_DATA.playbooks = [
-  // ==================== LFCS PLAYBOOKS ====================
+  // ==================== LFCS PLAYBOOKS (13) ====================
   {
     id: "pb-linux-disk",
     cert: "LFCS",
@@ -85,7 +85,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=appuser
-ExecStart=/usr/local/bin/myapp --port 8080
+ExecStart=/usr/local/bin/myapp --port 8081
 Restart=on-failure
 RestartSec=5s
 
@@ -103,6 +103,134 @@ systemctl cat nginx.service    # inspect merged effective config`,
     traps: "Forgetting `systemctl enable` (unit starts now but doesn't start on reboot) vs `systemctl enable --now` (does both!). Also forgetting `systemctl daemon-reload` after editing a unit file.",
     docLabel: "DigitalOcean: Managing systemd services",
     docUrl: "https://www.digitalocean.com/community/tutorials/how-to-use-systemctl-to-manage-systemd-services-and-units"
+  },
+  {
+    id: "pb-linux-boot-fsck",
+    cert: "LFCS",
+    domain: "Operations Deployment",
+    title: "Boot Recovery (GRUB, Rescue/Emergency, Root Reset) & Filesystem Repair",
+    trigger: "System fails to boot, corrupt ext4/XFS filesystem, changing default boot target, or resetting a forgotten root password.",
+    commands: String.raw`# 1. Inspect & switch default systemd boot targets
+systemctl get-default
+systemctl set-default multi-user.target
+# Boot into rescue.target (local fs + basic services) or emergency.target (minimal RO root):
+# In GRUB menu press 'e', append to linux line: systemd.unit=rescue.target
+
+# 2. Root password reset via GRUB (RHEL/Rocky: rd.break; Ubuntu/Debian: init=/bin/bash)
+# On RHEL/Rocky after booting with 'rd.break' at end of linux kernel line:
+mount -o remount,rw /sysroot
+chroot /sysroot
+passwd root
+touch /.autorelabel      # CRITICAL on SELinux systems so /etc/shadow gets relabeled!
+exit && exit
+
+# 3. Rebuild GRUB config after editing /etc/default/grub (e.g. GRUB_TIMEOUT)
+update-grub                                    # Ubuntu / Debian
+grub2-mkconfig -o /boot/grub2/grub.cfg         # RHEL / Rocky
+
+# 4. Offline filesystem repair & ext4 tuning (ALWAYS umount first!)
+umount /mnt/data
+e2fsck -f -y /dev/sdb1                         # ext4 repair
+tune2fs -m 1 -L DATA_VOL /dev/sdb1             # reserve 1% blocks & set ext4 label
+xfs_repair /dev/sdc1                           # XFS repair (unmounted!)
+xfs_admin -L XFS_DATA /dev/sdc1                # set XFS label`,
+    deepDive: "In `emergency.target`, `/` is mounted read-only and minimal units run — remount with `mount -o remount,rw /` to fix a broken `/etc/fstab`. On SELinux hosts, changing `/etc/shadow` outside normal boot strips its `shadow_t` context unless `touch /.autorelabel` triggers a relabel on next boot.",
+    traps: "NEVER run `e2fsck` or `xfs_repair` on a mounted read-write filesystem — it causes severe corruption! Always `umount` first (or use a rescue shell for `/`).",
+    docLabel: "Red Hat: Troubleshooting Boot Issues",
+    docUrl: "https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/configuring_basic_system_settings/working-with-systemd-targets_configuring-basic-system-settings"
+  },
+  {
+    id: "pb-linux-pkg-containers-vm",
+    cert: "LFCS",
+    domain: "Operations Deployment",
+    title: "Packages & Repos (apt/dnf), Containers (podman/docker) & libvirt VMs",
+    trigger: "Adding software repos, querying package owners, running persistent containers, or managing KVM/libvirt virtual machines.",
+    commands: String.raw`# ===== 1. PACKAGES & REPOSITORIES =====
+# Debian / Ubuntu (apt + dpkg)
+apt-get update && apt-get install -y nginx
+apt-cache policy nginx                         # versions & repo priority
+dpkg -S /usr/sbin/sshd                         # which package owns this file?
+dpkg -L openssh-server                         # files installed by package
+# RHEL / Rocky (dnf + rpm)
+dnf repolist all
+dnf config-manager --add-repo https://example.com/repo.repo
+rpm -qf /usr/sbin/sshd                         # which package owns this file?
+rpm -ql openssh-server
+
+# ===== 2. CONTAINERS (podman / docker) =====
+podman run -d --name web \
+  -p 8888:80 \
+  -v /srv/html:/usr/share/nginx/html:ro,Z \
+  --restart=always \
+  nginx:1.27
+podman ps -a && podman logs --tail 20 web
+podman exec -it web sh
+
+# ===== 3. LIBVIRT / KVM VIRTUAL MACHINES =====
+virsh list --all
+virsh start vm1 && virsh autostart vm1         # start now + boot on host startup
+virsh setmaxmem vm1 2G --config                # persistent max memory
+virsh setmem vm1 2G --config --live            # adjust memory
+virsh dominfo vm1 && virsh net-list --all
+# Create VM from CLI:
+virt-install --name vm2 --memory 1024 --vcpus 1 \
+  --disk path=/var/lib/libvirt/images/vm2.qcow2,size=10 \
+  --os-variant ubuntu24.04 --network network=default --import --noautoconsole`,
+    deepDive: "On SELinux hosts, adding `:Z` to a `podman`/`docker` bind mount (`-v /host:/ctr:Z`) automatically relabels the host directory with a private container SELinux context so the container isn't blocked by Permission Denied. For `virsh`, `--config` persists to the VM XML across reboots while `--live` updates a running VM.",
+    traps: "Remember the package-owner lookup difference: `dpkg -S <path>` on Debian/Ubuntu vs `rpm -qf <path>` on RHEL/Rocky. In `virsh`, changing memory without `--config` resets back to the old value after the VM restarts!",
+    docLabel: "libvirt virsh Command Reference",
+    docUrl: "https://libvirt.org/manpages/virsh.html"
+  },
+  {
+    id: "pb-linux-timers-limits-ldap",
+    cert: "LFCS",
+    domain: "Operations Deployment",
+    title: "Scheduling (cron/at/systemd timers), Resource Limits & Shell/LDAP Profiles",
+    trigger: "Scheduling recurring or one-shot jobs, capping user/service CPU & memory, setting global shell env vars, or integrating LDAP/SSSD.",
+    commands: String.raw`# ===== 1. CRON, AT & SYSTEMD TIMERS =====
+# Cron syntax: min(0-59) hr(0-23) dom(1-31) mon(1-12) dow(0-7) cmd
+crontab -u alice -e
+# Example: */15 * * * 1-5 /usr/local/bin/report.sh >> /var/log/report.log 2>&1
+
+# One-shot 'at' job (ensure atd is active!)
+systemctl enable --now atd
+echo "/usr/local/bin/cleanup.sh" | at now + 10 minutes
+atq && atrm <job_id>
+
+# systemd Timer (/etc/systemd/system/backup.timer -> triggers backup.service)
+cat <<'EOF' > /etc/systemd/system/backup.timer
+[Unit]
+Description=Run backup daily at 03:30
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload && systemctl enable --now backup.timer
+systemctl list-timers --all
+
+# ===== 2. USER & SERVICE RESOURCE LIMITS =====
+# User limits (/etc/security/limits.d/99-app.conf): <domain> <type> <item> <value>
+echo "alice soft nofile 4096" >> /etc/security/limits.d/99-app.conf
+echo "alice hard nofile 8192" >> /etc/security/limits.d/99-app.conf
+ulimit -n                                      # inspect current shell open-file limit
+
+# systemd Service cgroup limits (via 'systemctl edit myapp.service'):
+# [Service]
+# MemoryMax=512M
+# CPUQuota=50%
+
+# ===== 3. SHELL PROFILES & LDAP/SSSD =====
+# System-wide login env drop-in:
+echo 'export APP_ENV=production' > /etc/profile.d/app-env.sh
+# Inspect NSS + SSSD/LDAP account lookup:
+grep -E '^(passwd|group|shadow):' /etc/nsswitch.conf
+systemctl status sssd && getent passwd <ldap_user>`,
+    deepDive: "`systemd` timers with `Persistent=true` catch up missed runs after downtime (unlike standard `cron`), and log every run cleanly into `journald`. Service cgroup limits (`MemoryMax`, `CPUQuota`) enforce hard kernel cgroups v2 ceilings per daemon, whereas `/etc/security/limits.conf` applies to PAM login sessions.",
+    traps: "Remember `systemd` services do NOT read `/etc/security/limits.conf`! To raise open files for a systemd daemon, set `LimitNOFILE=65536` inside a `systemctl edit` drop-in, not in `limits.conf`.",
+    docLabel: "ArchWiki: systemd/Timers",
+    docUrl: "https://wiki.archlinux.org/title/Systemd/Timers"
   },
   {
     id: "pb-linux-users-acl",
@@ -138,8 +266,8 @@ sudo -l -U alice`,
     id: "pb-linux-network-fw",
     cert: "LFCS",
     domain: "Networking",
-    title: "Linux Networking, DNS, Firewalls (ufw/firewalld/nft) & Sysctl",
-    trigger: "Blocked service port, broken DNS lookup, persistent kernel tuning, or NAT/port forwarding.",
+    title: "Linux Networking, DNS, Exam-Safe Firewalls (ufw/firewalld) & Sysctl",
+    trigger: "Blocked service port, broken DNS lookup, persistent kernel tuning, or opening/redirecting firewall ports safely.",
     commands: String.raw`# Core network & socket diagnostics
 ip -br addr
 ip route
@@ -147,32 +275,140 @@ ss -tulpn
 getent hosts api.internal     # follows /etc/nsswitch.conf (/etc/hosts then DNS)
 dig +short @8.8.8.8 kubernetes.io
 
-# Persistent kernel parameter (e.g., IP forwarding for routing/K8s)
+# Persistent kernel parameter (e.g., IP forwarding for routing/NAT/K8s)
 cat <<'EOF' > /etc/sysctl.d/99-forwarding.conf
 net.ipv4.ip_forward = 1
 EOF
 sysctl --system
 
-# Firewall examples (use whichever firewall daemon is active!)
-# 1) UFW (Ubuntu)
-ufw allow 22/tcp && ufw allow 443/tcp && ufw enable && ufw status verbose
-# 2) firewalld (RHEL/Rocky)
-firewall-cmd --permanent --add-port=8080/tcp
-firewall-cmd --permanent --add-forward-port=port=80:proto=tcp:toport=8080
-firewall-cmd --reload && firewall-cmd --list-all
-# 3) nftables inspect
-nft list ruleset`,
+# CRITICAL LFCS RULE: ALWAYS preserve 8080/tcp, 4505/tcp, 4506/tcp before enabling any firewall!
+# 1) UFW (Ubuntu) — allow SSH + LFCS management ports FIRST!
+ufw allow 22/tcp && ufw allow 443/tcp
+ufw allow 8080/tcp && ufw allow 4505/tcp && ufw allow 4506/tcp
+ufw --force enable && ufw status verbose
+
+# 2) firewalld (RHEL/Rocky) — redirect safe port 8888 -> 80 (NEVER redirect 8080!)
+firewall-cmd --permanent --add-port=8080/tcp --add-port=4505/tcp --add-port=4506/tcp
+firewall-cmd --permanent --add-port=8888/tcp
+firewall-cmd --permanent --add-forward-port=port=8888:proto=tcp:toport=80
+firewall-cmd --reload && firewall-cmd --list-all`,
     deepDive: "Network troubleshooting follows the stack: Layer 2/3 link & IP (`ip -br addr`), routing (`ip route get <dest>`), firewall (`nft list ruleset` / `ufw` / `firewall-cmd`), listening socket (`ss -tulpn`), and DNS (`getent` / `dig`).",
-    traps: "Editing `firewall-cmd` without `--permanent` loses rules on reboot; adding `--permanent` without `--reload` leaves the active firewall unchanged! Always verify both runtime and permanent state.",
+    traps: "LFCS EXAM HAZARD: Official LFCS instructions strictly forbid blocking incoming ports `8080/tcp`, `4505/tcp`, and `4506/tcp` (used by the exam harness/SaltStack). Also in `firewalld`, `--permanent` does NOT take effect until `firewall-cmd --reload`!",
     docLabel: "Linux Networking Fundamentals",
     docUrl: "https://www.digitalocean.com/community/tutorials/an-introduction-to-networking-terminology-interfaces-and-protocols"
+  },
+  {
+    id: "pb-linux-adv-net",
+    cert: "LFCS",
+    domain: "Networking",
+    title: "Bonding, Bridges, Persistent Static Routes, nftables/iptables NAT & Reverse Proxies",
+    trigger: "Configuring NIC teaming/bridges, persistent routes, raw nftables/iptables NAT, or nginx/HAProxy load balancers.",
+    commands: String.raw`# ===== 1. PERSISTENT STATIC ROUTES, BRIDGES & BONDING (nmcli) =====
+# Add persistent static route
+nmcli con mod eth0 +ipv4.routes "10.50.0.0/24 192.168.1.1"
+nmcli con up eth0 && ip route
+
+# Create active-backup bond with 2 NICs
+nmcli con add type bond ifname bond0 con-name bond0 bond.options "mode=active-backup,miimon=100"
+nmcli con add type ethernet ifname eth1 master bond0
+nmcli con add type ethernet ifname eth2 master bond0
+nmcli con mod bond0 ipv4.addresses 192.168.10.20/24 ipv4.method manual
+nmcli con up bond0
+
+# Create Linux bridge br0
+nmcli con add type bridge ifname br0 con-name br0 ipv4.method manual ipv4.addresses 10.10.0.1/24
+nmcli con add type bridge-slave ifname eth3 master br0 && nmcli con up br0
+
+# ===== 2. NFTABLES & IPTABLES NAT / PORT FORWARDING =====
+# nftables: enable masquerade + port redirect 8888 -> 80
+nft add table ip nat
+nft 'add chain ip nat prerouting { type nat hook prerouting priority dstnat; }'
+nft 'add chain ip nat postrouting { type nat hook postrouting priority srcnat; }'
+nft add rule ip nat prerouting tcp dport 8888 redirect to :80
+nft add rule ip nat postrouting oifname "eth0" masquerade
+nft list ruleset > /etc/nftables.conf          # persist!
+
+# iptables equivalent:
+iptables -t nat -A PREROUTING -p tcp --dport 8888 -j REDIRECT --to-port 80
+iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE
+
+# ===== 3. REVERSE PROXY & LOAD BALANCING (nginx & HAProxy) =====
+# /etc/nginx/conf.d/lb.conf:
+upstream backend_pool {
+  server 127.0.0.1:9001;
+  server 127.0.0.1:9002;
+}
+server {
+  listen 80;
+  location / {
+    proxy_pass http://backend_pool;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+  }
+}
+# Validate & reload: nginx -t && systemctl reload nginx
+
+# /etc/haproxy/haproxy.cfg snippet:
+# frontend http_in
+#   bind *:80
+#   default_backend web_nodes
+# backend web_nodes
+#   balance roundrobin
+#   server s1 127.0.0.1:9001 check
+#   server s2 127.0.0.1:9002 check
+# Validate: haproxy -c -f /etc/haproxy/haproxy.cfg && systemctl reload haproxy`,
+    deepDive: "For NAT/MASQUERADE routing between interfaces to pass forwarded packets, `net.ipv4.ip_forward = 1` MUST be enabled in sysctl! Always validate proxy configs with `nginx -t` or `haproxy -c -f` before reloading.",
+    traps: "Remember to persist `nft list ruleset > /etc/nftables.conf` (and `systemctl enable nftables`) or `netfilter-persistent save` for iptables — runtime rules vanish on reboot.",
+    docLabel: "nftables Wiki: NAT & Masquerading",
+    docUrl: "https://wiki.nftables.org/wiki-nftables/index.php/Performing_Network_Address_Translation_(NAT)"
+  },
+  {
+    id: "pb-linux-adv-storage",
+    cert: "LFCS",
+    domain: "Storage",
+    title: "NFS Server (/etc/exports), autofs, SMB/CIFS, iSCSI, iostat, tmpfs & /proc|/sys",
+    trigger: "Exporting NFS shares, on-demand automounting, connecting SMB/iSCSI targets, or profiling storage I/O & virtual filesystems.",
+    commands: String.raw`# ===== 1. NFS SERVER (/etc/exports) =====
+mkdir -p /srv/nfs/shared
+echo "/srv/nfs/shared 192.168.1.0/24(rw,sync,no_subtree_check)" >> /etc/exports
+exportfs -rav                                  # export & validate
+showmount -e localhost
+
+# ===== 2. AUTOFS (On-Demand Automounter) =====
+# /etc/auto.master.d/nfs.autofs:
+#   /mnt/auto   /etc/auto.nfs   --timeout=60
+# /etc/auto.nfs:
+#   data   -rw,sync   nfs-server.local:/srv/nfs/shared
+systemctl enable --now autofs
+ls /mnt/auto/data                              # triggers automatic mount!
+
+# ===== 3. SMB / CIFS & iSCSI =====
+# Mount SMB share persistently via credentials file (chmod 600 /root/.smbcreds)
+# //filesrv/share  /mnt/smb  cifs  credentials=/root/.smbcreds,_netdev  0 0
+mount -t cifs //filesrv/share /mnt/smb -o credentials=/root/.smbcreds
+
+# iSCSI discovery & login (network block device)
+iscsiadm -m discovery -t sendtargets -p 192.168.1.50
+iscsiadm -m node --login
+lsblk                                          # new /dev/sdX block device appears
+
+# ===== 4. IOSTAT, TMPFS, /PROC & /SYS =====
+iostat -xz 1 3                                 # extended disk I/O utilization & await
+# Persistent RAM-backed tmpfs in /etc/fstab:
+# tmpfs  /mnt/ramcache  tmpfs  size=256M,mode=1777  0 0
+cat /proc/meminfo | head -n 5                  # kernel memory stats
+cat /sys/block/sda/queue/scheduler             # I/O scheduler tuning`,
+    deepDive: "`/proc` exposes live process & kernel state (`sysctl` reads/writes `/proc/sys/`), while `/sys` (`sysfs`) exposes hardware devices, block queues, and cgroups (`/sys/fs/cgroup`). `tmpfs` mounts volatile RAM+swap filesystems ideal for ultra-fast scratch space.",
+    traps: "Never put plaintext SMB passwords directly in world-readable `/etc/fstab` — store `username=` and `password=` in a `chmod 600` credentials file referenced via `credentials=/root/.smbcreds`. For `autofs`, don't manually `mkdir /mnt/auto/data` inside the managed mountpoint.",
+    docLabel: "Ubuntu Server: NFS & Autofs Guide",
+    docUrl: "https://ubuntu.com/server/docs/network-file-system-nfs"
   },
   {
     id: "pb-linux-selinux-ssh",
     cert: "LFCS",
     domain: "Operations Deployment",
-    title: "SELinux / AppArmor, OpenSSH Hardening & OpenSSL Certs",
-    trigger: "Permission denied despite 755 permissions (MAC denial), SSH hardening, or generating/inspecting TLS certs.",
+    title: "SELinux / AppArmor & OpenSSH Hardening",
+    trigger: "Permission denied despite 755 permissions (MAC denial) or locking down SSH access safely.",
     commands: String.raw`# SELinux diagnostics & remediation (RHEL/Rocky)
 getenforce
 ls -Z /var/www/html
@@ -184,24 +420,58 @@ ausearch -m avc -ts recent
 # SSH safe hardening (/etc/ssh/sshd_config.d/99-hardening.conf)
 # PermitRootLogin no | PasswordAuthentication no | PubkeyAuthentication yes
 sshd -t && systemctl reload sshd
-
-# OpenSSL self-signed cert & inspection
-openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
-  -keyout server.key -out server.crt -subj "/CN=app.local"
-openssl x509 -in server.crt -noout -subject -issuer -dates -ext subjectAltName`,
-    deepDive: "Discretionary Access Control (rwx) runs first; Mandatory Access Control (SELinux or AppArmor) runs second. Even root can be blocked by SELinux if a process type (e.g., `httpd_t`) tries to read a file with the wrong type (`user_home_t`) or bind a non-standard port without `semanage port`.",
+sshd -T | grep -E 'permitrootlogin|passwordauthentication'`,
+    deepDive: "Discretionary Access Control (`rwx`) runs first; Mandatory Access Control (SELinux or AppArmor) runs second. Even root is blocked by SELinux if `httpd_t` reads a file labeled `user_home_t` or binds an unallowed port without `semanage port -a -t http_port_t -p tcp 8888`.",
     traps: "Using `chcon` is temporary (wiped by `restorecon` or filesystem relabeling). For persistence across relabels, always register with `semanage fcontext -a` followed by `restorecon -Rv`.",
     docLabel: "Red Hat SELinux Troubleshooting",
     docUrl: "https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/using_selinux/troubleshooting-problems-related-to-selinux_using-selinux"
   },
   {
+    id: "pb-linux-git-openssl",
+    cert: "LFCS",
+    domain: "Essential Commands",
+    title: "Git Workflows & OpenSSL CSR / Local CA Signing / s_client Debugging",
+    trigger: "Managing config repos with Git, generating CSRs & signing certs with a local CA, or debugging live HTTPS certificates.",
+    commands: String.raw`# ===== 1. GIT ESSENTIAL COMMANDS =====
+git clone /srv/repo.git workdir && cd workdir
+git config user.name "Admin" && git config user.email "admin@local"
+git checkout -b fix-nginx                      # or: git switch -c fix-nginx
+git status && git diff
+git add nginx.conf && git commit -m "Enable TLS"
+git checkout main && git merge fix-nginx
+git log --oneline --graph -n 10
+
+# ===== 2. OPENSSL: SELF-SIGNED, CSR, LOCAL CA SIGNING & S_CLIENT =====
+# A) Self-signed cert + key in one command
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  -keyout self.key -out self.crt -subj "/CN=portal.internal"
+
+# B) Generate Private Key + Certificate Signing Request (CSR)
+openssl genrsa -out app.key 2048
+openssl req -new -key app.key -out app.csr -subj "/CN=app.internal/O=Ops"
+
+# C) Sign CSR using a local CA (ca.crt + ca.key)
+openssl x509 -req -in app.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+  -out app.crt -days 365
+
+# D) Inspect cert file & debug live remote HTTPS server handshake
+openssl x509 -in app.crt -noout -subject -issuer -dates -ext subjectAltName
+openssl verify -CAfile ca.crt app.crt
+echo | openssl s_client -connect app.internal:443 -servername app.internal 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates`,
+    deepDive: "`openssl s_client -connect host:443 -servername host` sends the TLS SNI header and displays the exact certificate chain served by a live web server/Ingress — indispensable for diagnosing expired certs or mismatched CN/SANs.",
+    traps: "Forgetting `-nodes` on `openssl req` prompts for a private-key passphrase, which causes `nginx`/`httpd` to hang or fail on boot! Always lock down private keys with `chmod 600 *.key`.",
+    docLabel: "OpenSSL x509 Manual",
+    docUrl: "https://docs.openssl.org/master/man1/openssl-x509/"
+  },
+  {
     id: "pb-linux-swap-nfs",
     cert: "LFCS",
     domain: "Storage",
-    title: "Swap Management, NFS Mounts & Backup Archives (tar/rsync)",
+    title: "Swap Management, Persistent NFS Client & Backup Archives (tar/rsync)",
     trigger: "Adding swap space, mounting remote NFS exports persistently, or creating verifiable system backups.",
     commands: String.raw`# Create & persist a 512MB swapfile
-fallocate -l 512M /swapfile   # or: dd if=/dev/zero of=/swapfile bs=1M count=512
+dd if=/dev/zero of=/swapfile bs=1M count=512
 chmod 600 /swapfile
 mkswap /swapfile
 swapon /swapfile
@@ -218,13 +488,103 @@ mount -a
 tar -czpf /tmp/etc-backup.tar.gz /etc
 tar -tzf /tmp/etc-backup.tar.gz | head   # verify archive contents
 rsync -avz --delete /srv/data/ /backup/data/`,
-    deepDive: "Swap files must be `chmod 600` (owned by root) or `swapon` warns/rejects insecure permissions. Note: on Kubernetes nodes (CKA/CKS), swap must normally be DISABLED (`swapoff -a` + comment out swap in `/etc/fstab`) unless `NodeSwap` is explicitly configured.",
-    traps: "Forgetting `_netdev` on NFS/network entries in `/etc/fstab` can hang system boot before the network interface comes up.",
+    deepDive: "Swap files must be `chmod 600` (owned by root) or `swapon` rejects insecure permissions. On Kubernetes nodes (CKA/CKS), swap is normally disabled (`swapoff -a` + comment out in `/etc/fstab`).",
+    traps: "Forgetting `_netdev` on NFS/network entries in `/etc/fstab` can hang boot before networking comes up. In `rsync`, a trailing `/` on source (`src/` vs `src`) changes whether contents or the folder itself are copied.",
     docLabel: "Ubuntu NFS & Storage Docs",
     docUrl: "https://ubuntu.com/server/docs/network-file-system-nfs"
   },
 
-  // ==================== CKA PLAYBOOKS ====================
+  // ==================== CKA PLAYBOOKS (15) ====================
+  {
+    id: "pb-cka-kubeadm-init-ha",
+    cert: "CKA",
+    domain: "Cluster Architecture",
+    title: "kubeadm Init & Join From Scratch (v1.37 Node Prep & HA Control Plane)",
+    trigger: "Preparing bare Linux nodes for Kubernetes v1.37, bootstrapping a cluster with kubeadm, or configuring an HA control plane.",
+    commands: String.raw`# ===== 1. OS PREREQUISITES (Every Control Plane & Worker Node) =====
+swapoff -a && sed -i '/ swap / s/^/#/' /etc/fstab
+
+cat <<'EOF' > /etc/modules-load.d/k8s.conf
+overlay
+br_netfilter
+EOF
+modprobe overlay && modprobe br_netfilter
+
+cat <<'EOF' > /etc/sysctl.d/k8s.conf
+net.bridge.bridge-nf-call-iptables  = 1
+net.bridge.bridge-nf-call-ip6tables = 1
+net.ipv4.ip_forward                 = 1
+EOF
+sysctl --system
+
+# ===== 2. CONTAINERD WITH SystemdCgroup = true (CRITICAL!) =====
+containerd config default > /etc/containerd/config.toml
+sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
+systemctl enable --now containerd && systemctl restart containerd
+
+# ===== 3. ADD OFFICIAL pkgs.k8s.io v1.37 APT REPO =====
+curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key \
+  | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.37/deb/ /' \
+  > /etc/apt/sources.list.d/kubernetes.list
+apt-get update && apt-get install -y kubelet kubeadm kubectl
+apt-mark hold kubelet kubeadm kubectl
+
+# ===== 4. BOOTSTRAP (Single CP or HA Control Plane) =====
+# Single control plane:
+kubeadm init --pod-network-cidr=192.168.0.0/16
+
+# High-Availability (HA) control plane behind load balancer lb.internal:6443:
+kubeadm init \
+  --control-plane-endpoint="lb.internal:6443" \
+  --upload-certs \
+  --pod-network-cidr=192.168.0.0/16
+
+# Set up admin kubeconfig:
+mkdir -p $HOME/.kube && cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+chown $(id -u):$(id -g) $HOME/.kube/config
+
+# Generate fresh worker join command later:
+kubeadm token create --print-join-command`,
+    deepDive: "`kubelet` defaults to the `systemd` cgroup driver on modern Linux; if `containerd` leaves `SystemdCgroup = false` (cgroupfs), two cgroup managers fight over container memory accounting and static pods crash-loop. `--upload-certs` encrypts control-plane PKI certs into a temporary Secret for 2 hours so secondary CP nodes join cleanly with `--control-plane --certificate-key`.",
+    traps: "After `kubeadm init`, the control-plane node stays `NotReady` until you install a CNI plugin! And `--pod-network-cidr` must match the CIDR expected by your chosen CNI (e.g. `192.168.0.0/16` for Calico, `10.244.0.0/16` for Flannel).",
+    docLabel: "Kubernetes Docs: Creating a cluster with kubeadm",
+    docUrl: "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/"
+  },
+  {
+    id: "pb-cka-cni-csi-operators",
+    cert: "CKA",
+    domain: "Cluster Architecture",
+    title: "CNI/CSI/CRI Interfaces, Installing a CNI & Installing/Configuring Operators",
+    trigger: "Installing a CNI plugin on a fresh cluster, understanding plugin boundaries, or installing and troubleshooting an Operator.",
+    commands: String.raw`# ===== 1. PLUGIN BOUNDARIES =====
+# CRI (Container Runtime Interface): kubelet <-> containerd / CRI-O (/run/containerd/containerd.sock)
+# CNI (Container Network Interface): Pod IP allocation & routing (/etc/cni/net.d/, /opt/cni/bin/)
+# CSI (Container Storage Interface): Dynamic PV provisioning via StorageClass provisioners
+
+# ===== 2. INSTALL A CNI PLUGIN (Example: Calico Tigera Operator or Flannel) =====
+k create -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.0/manifests/tigera-operator.yaml
+k create -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.0/manifests/custom-resources.yaml
+# Verify CNI config dropped onto nodes & CoreDNS turns Running:
+ls -la /etc/cni/net.d/
+k get pods -n kube-system
+
+# ===== 3. INSTALL & CONFIGURE AN OPERATOR (Example: cert-manager via Helm) =====
+helm repo add jetstack https://charts.jetstack.io && helm repo update
+helm upgrade --install cert-manager jetstack/cert-manager \
+  -n cert-manager --create-namespace \
+  --set crds.enabled=true
+
+# Inspect installed CRDs, Custom Resources & Operator controller reconciliation logs:
+k get crd | grep cert-manager
+k explain certificate.spec --recursive
+k get certificates -A
+k logs -n cert-manager deploy/cert-manager --tail=40`,
+    deepDive: "Operators encode operational domain knowledge as **CRD (desired state schema) + Controller Deployment (reconciliation loop)**. Installing an operator typically installs CRDs, RBAC (ServiceAccount + ClusterRole), and the controller pods.",
+    traps: "When a Custom Resource isn't taking effect, `kubectl get <cr>` only shows its spec — check `kubectl describe <cr>` (`Status.Conditions`) AND `kubectl logs` on the operator's controller pod!",
+    docLabel: "Kubernetes Docs: Operator Pattern",
+    docUrl: "https://kubernetes.io/docs/concepts/extend-kubernetes/operator/"
+  },
   {
     id: "pb-cka-workloads",
     cert: "CKA",
@@ -244,7 +604,7 @@ k logs <pod> -n <ns> -c <container> --previous
 # 4. Check node capacity, taints, and resource pressure (for Pending)
 k describe nodes | grep -A 5 -E "Name:|Taints:|Allocated resources:"
 
-# 5. Quick ephemeral debug container (distroless pods without shells!)
+# 5. Ephemeral debug container (for distroless pods without shells!)
 k debug -it <pod> -n <ns> --image=busybox:1.36 --target=<container>`,
     deepDive: "Every Pod status tells you which component failed: **Pending** = `kube-scheduler` (taints, affinity, insufficient CPU/mem, unbound PVC); **ImagePullBackOff** = `kubelet`/registry auth/typo; **CreateContainerConfigError** = missing ConfigMap/Secret; **CrashLoopBackOff + Exit 137** = OOMKilled; **Exit 127/126** = bad command/permissions.",
     traps: "Running `k logs <pod>` on a CrashLoopBackOff container often shows nothing if it just restarted — always pass `--previous` (`-p`) to read the dying container's stderr.",
@@ -257,7 +617,7 @@ k debug -it <pod> -n <ns> --image=busybox:1.36 --target=<container>`,
     domain: "Services & Networking",
     title: "Service, EndpointSlices & CoreDNS Troubleshooting",
     trigger: "Connection refused/timeout to a Service, empty endpoints, or DNS lookup failures inside Pods.",
-    commands: String.raw`# 1. Check Service selector vs Pod labels & Endpoints
+    commands: String.raw`# 1. Check Service selector vs Pod labels & EndpointSlices
 k get svc,ep,endpointslices -n <ns>
 k describe svc <svc> -n <ns>
 k get pods -n <ns> --show-labels
@@ -275,8 +635,8 @@ wget -qO- --timeout=3 http://<svc>.<ns>:80
 k get pods,svc -n kube-system -l k8s-app=kube-dns
 k logs -n kube-system -l k8s-app=kube-dns
 k get cm coredns -n kube-system -o yaml`,
-    deepDive: "A Service is a virtual IP (VIP) implemented by `kube-proxy` (iptables/IPVS) or Cilium eBPF. If `k get ep <svc>` is `<none>`, traffic has nowhere to go — 90% of the time either the Service `spec.selector` doesn't match the Pod labels, OR the Pod's `readinessProbe` is failing.",
-    traps: "Remember that Services expose `port` (cluster-facing) and forward to `targetPort` (container-facing). Mixing them up causes immediate `Connection refused` even when Endpoints are populated!",
+    deepDive: "A Service is a virtual IP implemented by `kube-proxy` (`KUBE-SVC` iptables/IPVS chains) or Cilium eBPF. If `k get ep <svc>` is `<none>`, traffic has nowhere to go — 90% of the time either the Service `spec.selector` doesn't match Pod labels, OR the Pod's `readinessProbe` is failing.",
+    traps: "Services expose `port` (cluster-facing) and forward to `targetPort` (container-facing). Mixing them up causes immediate `Connection refused` even when Endpoints are populated!",
     docLabel: "Kubernetes Docs: Debugging Services",
     docUrl: "https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/"
   },
@@ -284,13 +644,13 @@ k get cm coredns -n kube-system -o yaml`,
     id: "pb-cka-gateway-api",
     cert: "CKA",
     domain: "Services & Networking",
-    title: "Gateway API (GatewayClass, Gateway, HTTPRoute) — 2025/2026 CKA",
-    trigger: "Configuring modern L7 HTTP routing, migrating from Ingress, or canary traffic splitting.",
+    title: "Gateway API (GatewayClass, Gateway TLS, HTTPRoute Filters & Canary Splits)",
+    trigger: "Configuring modern L7 HTTP/HTTPS routing, header/path rewrite filters, or migrating off retiring ingress-nginx.",
     commands: String.raw`# Inspect existing Gateway API resources & status conditions
-k get gatewayclass,gateway,httproute -A
+k get gatewayclass,gateway,httproute,referencegrant -A
 k describe httproute app-route -n web
 
-# Production Gateway + HTTPRoute YAML (with canary weight split)
+# Gateway with HTTP + HTTPS TLS listener & HTTPRoute with URLRewrite + Canary Split
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -303,6 +663,14 @@ spec:
     protocol: HTTP
     port: 80
     hostname: "app.example.com"
+  - name: https
+    protocol: HTTPS
+    port: 443
+    hostname: "app.example.com"
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - name: app-tls       # kubernetes.io/tls Secret in 'web'
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -318,7 +686,18 @@ spec:
   - matches:
     - path:
         type: PathPrefix
-        value: /api
+        value: /v1
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          type: ReplacePrefixMatch
+          replacePrefixMatch: /api
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - name: X-Gateway
+          value: prod
     backendRefs:
     - name: api-v1
       port: 80
@@ -326,10 +705,71 @@ spec:
     - name: api-v2
       port: 80
       weight: 20`,
-    deepDive: "Gateway API replaces vendor-specific Ingress annotations with a role-oriented, portable API: Cluster Operators define `GatewayClass` & `Gateway` (ports, TLS, allowed namespaces), while App Developers attach `HTTPRoute` via `parentRefs`. Cross-namespace backend references require a `ReferenceGrant` in the target namespace.",
-    traps: "Always check `k describe httproute` for `Accepted: True` and `ResolvedRefs: True`. Common mistakes: wrong `gatewayClassName`, mismatched `hostnames` between Gateway listener and HTTPRoute, or `listeners.allowedRoutes.namespaces.from` blocking routes from another namespace.",
+    deepDive: "Gateway API replaces vendor-specific Ingress annotations with a portable, role-separated API (and matters beyond CKA as community `ingress-nginx` moves toward retirement). Cross-namespace `backendRefs` or `certificateRefs` require an explicit `ReferenceGrant` in the target namespace.",
+    traps: "Always check `k describe httproute` for `Accepted: True` and `ResolvedRefs: True`. Common mistakes: wrong `gatewayClassName`, mismatched `hostnames` between Gateway listener and HTTPRoute, or missing `allowedRoutes.namespaces.from: All` for routes in other namespaces.",
     docLabel: "Kubernetes Gateway API Docs (Exam Allowed)",
     docUrl: "https://gateway-api.sigs.k8s.io/guides/"
+  },
+  {
+    id: "pb-cka-ingress-gw-coredns",
+    cert: "CKA",
+    domain: "Services & Networking",
+    title: "Complete Ingress YAML & CoreDNS Corefile Editing",
+    trigger: "Writing a full multi-path Ingress manifest or customizing cluster DNS forwarding/rewriting in CoreDNS.",
+    commands: String.raw`# ===== 1. COMPLETE INGRESS YAML (Host + Multi-Path + IngressClass) =====
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-ingress
+  namespace: shop
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: shop.example.com
+    http:
+      paths:
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: api-svc
+            port:
+              number: 8080
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: web-svc
+            port:
+              number: 80
+
+# ===== 2. COREDNS COREFILE EDIT (Custom Upstream Domain / Rewrite) =====
+k edit cm coredns -n kube-system
+# Example Corefile snippet:
+# .:53 {
+#     errors
+#     health
+#     ready
+#     kubernetes cluster.local in-addr.arpa ip6.arpa {
+#        pods insecure
+#        fallthrough in-addr.arpa ip6.arpa
+#     }
+#     forward . /etc/resolv.conf
+#     cache 30
+#     loop
+#     reload
+# }
+# corp.internal:53 {
+#     forward . 10.96.0.53
+# }
+
+# Force immediate reload & check CoreDNS logs for Corefile syntax errors:
+k rollout restart deploy/coredns -n kube-system
+k logs -n kube-system -l k8s-app=kube-dns --tail=30`,
+    deepDive: "CoreDNS loads its `Corefile` from the `coredns` ConfigMap in `kube-system`. The `reload` plugin polls for changes roughly every 30s, or `k rollout restart deploy/coredns -n kube-system` applies changes immediately. Always specify `spec.ingressClassName` on Ingress (matching `k get ingressclass`).",
+    traps: "A single syntax typo in `Corefile` puts CoreDNS pods into `CrashLoopBackOff` — immediately check `k logs -n kube-system -l k8s-app=kube-dns` after editing!",
+    docLabel: "Kubernetes Docs: Customizing DNS Service",
+    docUrl: "https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/"
   },
   {
     id: "pb-cka-helm-kustomize",
@@ -338,20 +778,22 @@ spec:
     title: "Helm & Kustomize Workflows — 2025/2026 CKA",
     trigger: "Installing/upgrading cluster components via Helm charts or managing environment overlays with Kustomize.",
     commands: String.raw`# ===== HELM =====
-helm repo add bitnami https://charts.bitnami.com/bitnami
+# Note: Bitnami restricted its free image catalog in 2025 — use active upstream repos in home labs!
+helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
 helm repo update
-helm search repo bitnami/nginx --versions
+helm search repo metrics-server --versions
 
-# Inspect default values before installing!
-helm show values bitnami/nginx > default-values.yaml
+# Inspect default values BEFORE installing!
+helm show values metrics-server/metrics-server > default-values.yaml
 
 # Install / Upgrade with overrides & rollback
-helm upgrade --install web bitnami/nginx -n prod --create-namespace \
-  --set replicaCount=3 -f custom-values.yaml
+helm upgrade --install metrics-server metrics-server/metrics-server \
+  -n kube-system \
+  --set args={--kubelet-insecure-tls} -f custom-values.yaml
 helm list -A
-helm history web -n prod
-helm rollback web 1 -n prod
-helm template web bitnami/nginx -f custom-values.yaml > rendered.yaml
+helm history metrics-server -n kube-system
+helm rollback metrics-server 1 -n kube-system
+helm template myrel ./my-chart -f custom-values.yaml > rendered.yaml
 
 # ===== KUSTOMIZE (built into kubectl!) =====
 # Example overlays/prod/kustomization.yaml:
@@ -369,8 +811,8 @@ helm template web bitnami/nginx -f custom-values.yaml > rendered.yaml
 
 kubectl kustomize overlays/prod    # preview rendered YAML
 kubectl apply -k overlays/prod     # apply overlay`,
-    deepDive: "Helm packages versioned charts and stores release state inside Kubernetes Secrets (`sh.helm.release.v1.*`). Kustomize avoids templating entirely — it takes valid base YAML and layers declarative transformers (`namespace`, `namePrefix`, `images`, `patches`) cleanly.",
-    traps: "Helm releases are namespace-scoped! Running `helm list` without `-n <ns>` or `-A` only shows releases in the `default` namespace. For Kustomize, remember `-k` takes a DIRECTORY containing `kustomization.yaml`, not a single file.",
+    deepDive: "Helm packages versioned charts and stores release history in Secrets (`sh.helm.release.v1.*`). Kustomize avoids templating entirely — it takes valid base YAML and layers declarative transformers (`namespace`, `namePrefix`, `images`, `patches`) cleanly.",
+    traps: "Helm releases are namespace-scoped: `helm list` without `-n <ns>` or `-A` only shows releases in `default`! For Kustomize, `-k` takes a DIRECTORY containing `kustomization.yaml`, not an individual file.",
     docLabel: "Helm Official Docs (Exam Allowed)",
     docUrl: "https://helm.sh/docs/intro/using_helm/"
   },
@@ -425,8 +867,8 @@ spec:
       port: 53
     - protocol: TCP
       port: 53`,
-    deepDive: "NetworkPolicies are **additive** (union of all matching policies) and enforced by the CNI plugin (Calico/Cilium — Note: basic Flannel ignores NetworkPolicies!). By default, pods are non-isolated (all traffic allowed). The moment ANY policy selects a pod for Ingress or Egress, all unmatched traffic in that direction is dropped.",
-    traps: "THE #1 EXAM TRAP: Putting a `-` before `podSelector:` under `from:` turns an **AND** into an **OR** (accidentally allowing EVERY pod in the matching namespace!). Also: always check `k get ns --show-labels` — Kubernetes auto-adds `kubernetes.io/metadata.name=<ns>` on every namespace.",
+    deepDive: "NetworkPolicies are **additive** (union of all matching policies) and enforced by a compliant CNI (Calico/Cilium — basic Flannel ignores NetworkPolicies!). By default, pods are non-isolated; once ANY policy selects a pod for Ingress or Egress, unmatched traffic in that direction is dropped.",
+    traps: "THE #1 EXAM TRAP: Putting a `-` before `podSelector:` under `from:` turns an **AND** into an **OR** (accidentally allowing EVERY pod in the matching namespace!). Also: Kubernetes auto-adds `kubernetes.io/metadata.name=<ns>` on every namespace.",
     docLabel: "Kubernetes Docs: Network Policies",
     docUrl: "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
   },
@@ -453,15 +895,14 @@ ETCDCTL_API=3 etcdutl snapshot status /opt/etcd-backup.db --write-out=table
 # 3. Restore snapshot to a NEW clean data-dir
 ETCDCTL_API=3 etcdutl snapshot restore /opt/etcd-backup.db \
   --data-dir=/var/lib/etcd-restored
-# (Note: older etcdctl uses 'etcdctl snapshot restore ... --data-dir=...')
 
 # 4. Point /etc/kubernetes/manifests/etcd.yaml hostPath 'etcd-data' to /var/lib/etcd-restored
 # Edit volumes -> name: etcd-data -> hostPath -> path: /var/lib/etcd-restored
 # Wait ~30s for kubelet to restart etcd, then verify:
 crictl ps | grep etcd
 k get pods -A`,
-    deepDive: "etcd is the Raft-backed key-value store holding 100% of Kubernetes cluster state under `/registry/`. Restoring to a fresh `--data-dir` (instead of overwriting `/var/lib/etcd`) avoids stale WAL/member corruption and triggers kubelet to restart the etcd static pod automatically once you edit `etcd.yaml`.",
-    traps: "In newer etcd (v3.5+), `etcdutl` replaces `etcdctl` for `snapshot restore/status`, though `etcdctl snapshot save` still connects to the live endpoint. Always check `which etcdutl etcdctl` on the exam node! And remember: edit the `hostPath.path` under `volumes:` (not just `--data-dir` inside the container, because the container's internal mountPath is still `/var/lib/etcd`).",
+    deepDive: "Note: `etcd` backup/restore is no longer a formally named CKA competency after the Feb 2025 update, but it takes 10 minutes to master, candidates still encounter it, and it is core production DR knowledge. Restoring to a fresh `--data-dir` avoids WAL corruption and triggers kubelet to restart etcd automatically.",
+    traps: "In newer etcd (v3.5+), `etcdutl` handles `snapshot restore/status`, while `etcdctl snapshot save` connects to the live endpoint. Check `which etcdutl etcdctl` on the node, and remember to edit `volumes[].hostPath.path` in `etcd.yaml`.",
     docLabel: "Kubernetes Docs: Operating etcd",
     docUrl: "https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/"
   },
@@ -469,24 +910,25 @@ k get pods -A`,
     id: "pb-cka-upgrade",
     cert: "CKA",
     domain: "Cluster Architecture",
-    title: "kubeadm Cluster Upgrade (Control Plane & Worker Nodes)",
-    trigger: "Upgrading a Kubernetes cluster by one minor version with minimal workload disruption.",
-    commands: String.raw`# === STEP 1: Control Plane Node ===
+    title: "kubeadm Cluster Upgrade — Kubernetes v1.37 (Control Plane & Workers)",
+    trigger: "Upgrading a Kubernetes cluster by one minor version (e.g., v1.36 -> v1.37) with minimal workload disruption.",
+    commands: String.raw`# === STEP 1: Control Plane Node (e.g. v1.36.x -> v1.37.x) ===
 k drain controlplane --ignore-daemonsets --delete-emptydir-data
 
-# Update apt repo if moving minor version (e.g. /etc/apt/sources.list.d/kubernetes.list)
+# Update apt repo minor version URL from /v1.36/ to /v1.37/ in /etc/apt/sources.list.d/kubernetes.list
+sed -i 's/v1\.36/v1.37/g' /etc/apt/sources.list.d/kubernetes.list
 apt-get update
 apt-cache madison kubeadm | head -n 5
 
 # Upgrade kubeadm FIRST
-apt-mark unhold kubeadm && apt-get install -y kubeadm='1.32.x-*' && apt-mark hold kubeadm
+apt-mark unhold kubeadm && apt-get install -y kubeadm='1.37.x-*' && apt-mark hold kubeadm
 kubeadm version
 kubeadm upgrade plan
-kubeadm upgrade apply v1.32.x
+kubeadm upgrade apply v1.37.x
 
 # Upgrade kubelet & kubectl
 apt-mark unhold kubelet kubectl && \
-  apt-get install -y kubelet='1.32.x-*' kubectl='1.32.x-*' && \
+  apt-get install -y kubelet='1.37.x-*' kubectl='1.37.x-*' && \
   apt-mark hold kubelet kubectl
 systemctl daemon-reload && systemctl restart kubelet
 k uncordon controlplane
@@ -494,19 +936,20 @@ k uncordon controlplane
 # === STEP 2: Each Worker Node ===
 # On control plane:
 k drain node01 --ignore-daemonsets --delete-emptydir-data
-# SSH to node01:
+# SSH to node01 (update kubernetes.list to v1.37 if crossing minor version):
+sed -i 's/v1\.36/v1.37/g' /etc/apt/sources.list.d/kubernetes.list
 apt-get update
-apt-mark unhold kubeadm && apt-get install -y kubeadm='1.32.x-*' && apt-mark hold kubeadm
+apt-mark unhold kubeadm && apt-get install -y kubeadm='1.37.x-*' && apt-mark hold kubeadm
 kubeadm upgrade node
 apt-mark unhold kubelet kubectl && \
-  apt-get install -y kubelet='1.32.x-*' kubectl='1.32.x-*' && \
+  apt-get install -y kubelet='1.37.x-*' kubectl='1.37.x-*' && \
   apt-mark hold kubelet kubectl
 systemctl daemon-reload && systemctl restart kubelet
 # Back on control plane:
 k uncordon node01
 k get nodes`,
-    deepDive: "Kubernetes version skew policy mandates `kube-apiserver` must always be newer than or equal to `kubelet` (workers can trail by up to 3 minor versions, never ahead). Control plane upgrades run `kubeadm upgrade apply` on the first CP node and `kubeadm upgrade node` on secondary CPs and workers.",
-    traps: "Forgetting to `uncordon` the node after upgrading (leaves it `SchedulingDisabled`!). Also forgetting to update the Kubernetes apt repository minor version URL (`/v1.31/` -> `/v1.32/`) when crossing minor versions.",
+    deepDive: "Kubernetes version skew policy mandates `kube-apiserver` must be >= `kubelet`. Control plane upgrades run `kubeadm upgrade apply` on the first CP node and `kubeadm upgrade node` on secondary CPs and worker nodes.",
+    traps: "Forgetting to `uncordon` leaves the node `SchedulingDisabled`! Also forgetting to update `/etc/apt/sources.list.d/kubernetes.list` when crossing minor versions means `apt-cache madison` won't see v1.37 packages.",
     docLabel: "Kubernetes Docs: Upgrading kubeadm clusters",
     docUrl: "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/"
   },
@@ -534,8 +977,8 @@ df -h && free -h && swapon --show
 crictl ps -a
 crictl logs --tail=50 <apiserver-container-id>
 ls -la /etc/kubernetes/manifests/`,
-    deepDive: "`kubelet` reports node heartbeats (`Lease` objects in `kube-node-lease`) every 10s. If kubelet dies, loses its client cert, cannot talk to `containerd`, or lacks a working CNI plugin, the node flips to `NotReady` after `node-monitor-grace-period` (40s).",
-    traps: "Remember that after fixing `/etc/systemd/system/kubelet.service.d/10-kubeadm.conf` or `/var/lib/kubelet/config.yaml`, you MUST run `systemctl daemon-reload && systemctl restart kubelet` and enable it (`systemctl enable kubelet`) so it survives reboot.",
+    deepDive: "`kubelet` reports node heartbeats (`Lease` objects in `kube-node-lease`) every 10s. If kubelet dies, loses its client cert, cannot talk to `containerd`, or lacks a working CNI plugin, the node flips to `NotReady` after 40s.",
+    traps: "After fixing `/etc/systemd/system/kubelet.service.d/10-kubeadm.conf` or `/var/lib/kubelet/config.yaml`, you MUST run `systemctl daemon-reload && systemctl restart kubelet` and `systemctl enable kubelet`.",
     docLabel: "Kubernetes Docs: Troubleshoot Clusters",
     docUrl: "https://kubernetes.io/docs/tasks/debug/debug-cluster/"
   },
@@ -543,7 +986,7 @@ ls -la /etc/kubernetes/manifests/`,
     id: "pb-cka-hpa-crd",
     cert: "CKA",
     domain: "Workloads & Scheduling",
-    title: "HPA v2 Autoscaling, Metrics Server & CRDs/Operators",
+    title: "HPA v2 Autoscaling, Metrics Server & CRDs",
     trigger: "Configuring pod autoscaling, fixing `<unknown>` HPA metrics, or inspecting Custom Resources.",
     commands: String.raw`# 1. Verify Metrics Server & API service health
 k get apiservice v1beta1.metrics.k8s.io
@@ -574,14 +1017,82 @@ spec:
     scaleDown:
       stabilizationWindowSeconds: 300
 
-# 3. Inspect CRDs, Custom Resources & Operator logs
+# 3. Inspect CRDs & Custom Resources
 k get crd
 k api-resources --namespaced=true
 k explain <custom-resource-kind>.spec`,
-    deepDive: "HPA calculates `desiredReplicas = ceil[currentReplicas * (currentMetricValue / desiredMetricValue)]` using metrics scraped from `metrics-server` (which queries kubelet's Summary API). CRDs dynamically extend the Kubernetes API server with new REST endpoints watched by Operator controller loops.",
-    traps: "If `k get hpa` shows `<unknown>/60%`, check TWO things: (1) does the Deployment's container specify `resources.requests.cpu`? (HPA computes percentage of REQUEST, not limit!) and (2) is `metrics-server` running cleanly?",
+    deepDive: "HPA calculates `desiredReplicas = ceil[currentReplicas * (currentMetricValue / desiredMetricValue)]` using metrics scraped from `metrics-server` (which queries kubelet's Summary API).",
+    traps: "If `k get hpa` shows `<unknown>/60%`, check TWO things: (1) does the Deployment's container specify `resources.requests.cpu`? (HPA computes percentage of REQUEST, not limit!) and (2) is `metrics-server` healthy?",
     docLabel: "Kubernetes Docs: HorizontalPodAutoscaler",
     docUrl: "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/"
+  },
+  {
+    id: "pb-cka-csr-quota-priority",
+    cert: "CKA",
+    domain: "Cluster Architecture",
+    title: "User Onboarding (CSR + Kubeconfig), PriorityClass, LimitRange & ResourceQuota",
+    trigger: "Granting a new developer X.509 certificate access via CertificateSigningRequest, or governing namespace resources and Pod priority.",
+    commands: String.raw`# ===== 1. CREATE USER VIA CertificateSigningRequest (CSR) + KUBECONFIG =====
+openssl genrsa -out jane.key 2048
+openssl req -new -key jane.key -out jane.csr -subj "/CN=jane/O=developers"
+CSR_B64=$(base64 -w 0 < jane.csr)
+
+cat <<EOF | k apply -f -
+apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  name: jane
+spec:
+  request: $CSR_B64
+  signerName: kubernetes.io/kube-apiserver-client
+  expirationSeconds: 86400
+  usages: ["client auth"]
+EOF
+
+k certificate approve jane
+k get csr jane -o jsonpath='{.status.certificate}' | base64 -d > jane.crt
+
+# Build standalone kubeconfig for jane & bind least-privilege RBAC:
+k config set-credentials jane --client-certificate=jane.crt --client-key=jane.key --embed-certs=true
+k config set-context jane-ctx --cluster=kubernetes --user=jane --namespace=dev
+k create role dev-pods --verb=get,list,create --resource=pods -n dev
+k create rolebinding jane-dev --role=dev-pods --user=jane -n dev
+k auth can-i create pods -n dev --as=jane
+
+# ===== 2. PriorityClass, LimitRange & ResourceQuota =====
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: high-priority
+value: 1000000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-limits
+  namespace: dev
+spec:
+  limits:
+  - type: Container
+    default: { cpu: "200m", memory: "256Mi" }
+    defaultRequest: { cpu: "100m", memory: "128Mi" }
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: dev-quota
+  namespace: dev
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "2"
+    limits.memory: "4Gi"`,
+    deepDive: "Kubernetes has no `User` API object — X.509 client certificates signed by the cluster CA (`signerName: kubernetes.io/kube-apiserver-client`) encode the username in `CN` (`jane`) and groups in `O` (`developers`). Once a `ResourceQuota` specifies CPU/memory, every new Pod in that namespace MUST declare requests/limits (or inherit them from a `LimitRange`).",
+    traps: "Forgetting `base64 -w 0` (single-line base64 with no line wraps) breaks the CSR YAML! Also remember `usages: [\"client auth\"]` (not `server auth`).",
+    docLabel: "Kubernetes Docs: Manage TLS Certificates / CSR",
+    docUrl: "https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/"
   },
   {
     id: "pb-cka-storage",
@@ -593,7 +1104,7 @@ k explain <custom-resource-kind>.spec`,
 k get sc,pv,pvc -A
 k describe pvc <name> -n <ns>
 
-# Make a StorageClass the cluster default (and remove annotation from old default!)
+# Make a StorageClass the cluster default (and unset any old default first!)
 k annotate sc fast-ssd storageclass.kubernetes.io/is-default-class="true" --overwrite
 
 # Static PV + PVC match checklist:
@@ -605,7 +1116,7 @@ k annotate sc fast-ssd storageclass.kubernetes.io/is-default-class="true" --over
 # Expand a PVC (requires allowVolumeExpansion: true on StorageClass)
 k patch pvc app-data -p '{"spec":{"resources":{"requests":{"storage":"5Gi"}}}}'`,
     deepDive: "Dynamic provisioning lets a `StorageClass` CSI provisioner auto-create a PV when a PVC is requested. `reclaimPolicy: Retain` preserves data (PV enters `Released` state after PVC deletion and requires clearing `spec.claimRef` before reuse), whereas `Delete` destroys the backing disk.",
-    traps: "Having TWO StorageClasses annotated `is-default-class=true` causes Kubernetes to reject PVCs that omit `storageClassName`! Always unset the old default before setting a new one.",
+    traps: "Having TWO StorageClasses annotated `is-default-class=true` causes Kubernetes to reject PVCs that omit `storageClassName`! Always unset the old default first.",
     docLabel: "Kubernetes Docs: Persistent Volumes",
     docUrl: "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"
   },
@@ -614,7 +1125,7 @@ k patch pvc app-data -p '{"spec":{"resources":{"requests":{"storage":"5Gi"}}}}'`
     cert: "CKA",
     domain: "Workloads & Scheduling",
     title: "Taints, Tolerations, Node/Pod Affinity & Static Pods",
-    trigger: "Forcing pods onto specific nodes, dedicating nodes to workloads, or creating control-plane/node static pods.",
+    trigger: "Forcing pods onto specific nodes, dedicating nodes to workloads, or creating node static pods.",
     commands: String.raw`# Taint a node (Effects: NoSchedule | PreferNoSchedule | NoExecute)
 k taint nodes worker1 dedicated=gpu:NoSchedule
 # Remove a taint (append trailing minus '-')
@@ -639,13 +1150,13 @@ spec:
 # Static Pods: find where kubelet looks for static pod YAML
 grep staticPodPath /var/lib/kubelet/config.yaml
 # Drop valid Pod YAML into /etc/kubernetes/manifests/ -> kubelet creates <name>-<node>`,
-    deepDive: "`NoSchedule` blocks new pods; `NoExecute` ALSO evicts existing running pods without a matching toleration (after `tolerationSeconds`). Static Pods bypass `kube-scheduler` entirely and are managed directly by the local node's `kubelet` (with a read-only mirror Pod created in the API server).",
-    traps: "Tolerations alone do NOT pin a pod to a tainted node — the scheduler may still place it on an untainted node. Pair a toleration with `nodeSelector` or `nodeAffinity` to guarantee placement.",
+    deepDive: "`NoSchedule` blocks new pods; `NoExecute` ALSO evicts existing running pods without a matching toleration. Static Pods bypass `kube-scheduler` entirely and are managed directly by the local node's `kubelet`.",
+    traps: "Tolerations alone do NOT pin a pod to a tainted node — pair a toleration with `nodeSelector` or `nodeAffinity` to guarantee placement.",
     docLabel: "Kubernetes Docs: Taints and Tolerations",
     docUrl: "https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/"
   },
 
-  // ==================== CKS PLAYBOOKS ====================
+  // ==================== CKS PLAYBOOKS (15) ====================
   {
     id: "pb-cks-rbac",
     cert: "CKS",
@@ -665,10 +1176,65 @@ k create rolebinding read-db-pass -n prod --role=secret-reader --serviceaccount=
 
 # Disable automatic ServiceAccount token mounting (on SA or Pod spec)
 k patch sa default -n prod -p '{"automountServiceAccountToken": false}'`,
-    deepDive: "RBAC is strictly additive (there are no `Deny` rules). A `Role` bound by a `RoleBinding` grants permissions only inside one namespace; a `ClusterRole` bound by a `RoleBinding` ALSO restricts those permissions to that single namespace (useful for reusable templates!), while a `ClusterRoleBinding` grants cluster-wide access.",
-    traps: "Granting `list` or `watch` on `secrets` lets a subject read ALL secrets in the namespace, bypassing `resourceNames`! And remember: `automountServiceAccountToken` set on a Pod overrides the ServiceAccount setting.",
+    deepDive: "RBAC is strictly additive (no `Deny` rules). Binding a `ClusterRole` with a `RoleBinding` restricts its permissions to that single namespace (great for reusable templates), while a `ClusterRoleBinding` grants cluster-wide access.",
+    traps: "Granting `list` or `watch` on `secrets` lets a subject read ALL secrets in the namespace, bypassing `resourceNames`! And `automountServiceAccountToken` set on a Pod overrides the ServiceAccount setting.",
     docLabel: "Kubernetes Docs: Using RBAC Authorization",
     docUrl: "https://kubernetes.io/docs/reference/access-authn-authz/rbac/"
+  },
+  {
+    id: "pb-cks-noderestriction-tokens-tls",
+    cert: "CKS",
+    domain: "Cluster Hardening",
+    title: "NodeRestriction Admission, Short-Lived Tokens & Complete Ingress TLS + curl --resolve",
+    trigger: "Preventing compromised worker nodes from modifying other nodes, issuing short-lived SA tokens, or configuring & testing HTTPS Ingress.",
+    commands: String.raw`# ===== 1. NodeRestriction ADMISSION PLUGIN (vs Node AUTHORIZER!) =====
+# In /etc/kubernetes/manifests/kube-apiserver.yaml:
+#   - --authorization-mode=Node,RBAC               # Authorizer (AuthZ stage)
+#   - --enable-admission-plugins=NodeRestriction   # Admission Plugin (Validating stage)
+# NodeRestriction restricts a kubelet (system:node:<name>) to modifying ONLY its own
+# Node object and Pod objects bound to itself (blocks modifying other nodes/taints/labels!).
+
+# ===== 2. SHORT-LIVED BOUND SERVICEACCOUNT TOKENS =====
+# Issue a time-bounded JWT (TokenRequest API — avoids static long-lived Secrets!)
+TOKEN=$(k create token app-sa -n prod --duration=10m)
+# Test token against API server:
+curl -sk -H "Authorization: Bearer $TOKEN" https://127.0.0.1:6443/api/v1/namespaces/prod/pods
+
+# ===== 3. COMPLETE INGRESS TLS YAML + curl -k --resolve VERIFICATION =====
+k create secret tls web-tls --cert=server.crt --key=server.key -n web
+
+cat <<'EOF' | k apply -f -
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: secure-web
+  namespace: web
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - app.example.com
+    secretName: web-tls
+  rules:
+  - host: app.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: web-svc
+            port:
+              number: 80
+EOF
+
+# Verify HTTPS termination + SNI + Host routing without editing /etc/hosts:
+ING_IP=$(k get ing secure-web -n web -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+curl -kv --resolve app.example.com:443:$ING_IP https://app.example.com/`,
+    deepDive: "`Node` is an **authorization mode** (grants kubelets permission to read Secrets/ConfigMaps for pods scheduled to them), whereas `NodeRestriction` is a **validating admission controller** that stops a compromised kubelet from tampering with other nodes or setting restricted `node-restriction.kubernetes.io/` labels.",
+    traps: "For Ingress TLS, the `kubernetes.io/tls` Secret MUST live in the **same namespace** as the Ingress resource, and `spec.tls[].hosts` must match `spec.rules[].host`.",
+    docLabel: "Kubernetes Docs: NodeRestriction Admission",
+    docUrl: "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#noderestriction"
   },
   {
     id: "pb-cks-psa-pss",
@@ -702,8 +1268,8 @@ spec:
       readOnlyRootFilesystem: true
       capabilities:
         drop: ["ALL"]`,
-    deepDive: "Pod Security Admission (PSA) is built directly into `kube-apiserver` and replaces deprecated PodSecurityPolicy. The three profiles are `privileged` (unrestricted), `baseline` (blocks known privilege escalations like `hostNetwork`, `hostPID`, `privileged: true`), and `restricted` (enforces non-root, seccomp, drop ALL caps, no privilege escalation).",
-    traps: "Standard `nginx:latest` listens on port 80 and writes to `/var/cache/nginx` and `/var/run` as root — under `readOnlyRootFilesystem: true` + `runAsNonRoot: true`, mount `emptyDir` volumes on `/var/cache/nginx`, `/var/run`, and `/tmp`, or use an unprivileged image on port 8080.",
+    deepDive: "Pod Security Admission (PSA) is built directly into `kube-apiserver` and replaces removed PodSecurityPolicy. `restricted` enforces non-root execution, `allowPrivilegeEscalation: false`, dropping `ALL` Linux capabilities, and `RuntimeDefault`/`Localhost` seccomp.",
+    traps: "Standard `nginx` writes to `/var/cache/nginx` and `/var/run` as root — under `readOnlyRootFilesystem: true` + `runAsNonRoot: true`, mount writable `emptyDir` volumes there or use an unprivileged image on port 8080.",
     docLabel: "Kubernetes Docs: Pod Security Standards",
     docUrl: "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
   },
@@ -711,23 +1277,32 @@ spec:
     id: "pb-cks-etcd-encrypt",
     cert: "CKS",
     domain: "Minimize Microservice Vulnerabilities",
-    title: "Encrypting Secrets at Rest in etcd (EncryptionConfiguration)",
-    trigger: "Enabling encryption at rest for Secrets in etcd and re-encrypting existing plaintext secrets.",
+    title: "Encrypting Secrets at Rest (`kms` v2, `secretbox`, `aesgcm` vs `aescbc`)",
+    trigger: "Enabling encryption at rest for Secrets in etcd and re-encrypting existing plaintext secrets using recommended providers.",
     commands: String.raw`# 1. Generate a 32-byte base64 key
 head -c 32 /dev/urandom | base64
 
 # 2. Create /etc/kubernetes/enc/enc.yaml (FIRST provider encrypts new writes!)
+# NOTE: K8s docs mark 'aescbc' as NOT recommended for new setups (padding oracle risk).
+# Prefer kms (v2), secretbox (XSalsa20+Poly1305), or aesgcm (rotate keys before 200k writes)!
 apiVersion: apiserver.config.k8s.io/v1
 kind: EncryptionConfiguration
 resources:
   - resources:
       - secrets
     providers:
-      - aescbc:
+      - secretbox:          # recommended local provider (or aesgcm / kms v2)
           keys:
             - name: key1
               secret: <BASE64_32BYTE_KEY>
-      - identity: {}   # fallback to decrypt legacy unencrypted secrets
+      # Alternative: aesgcm (fast AEAD, rotate keys regularly) or kms (apiVersion: v2, external KMS)
+      # - aesgcm:
+      #     keys: [{ name: key1, secret: <BASE64_32BYTE_KEY> }]
+      # - kms:
+      #     apiVersion: v2
+      #     name: my-kms
+      #     endpoint: unix:///var/run/kmsplugin/socket.sock
+      - identity: {}        # MUST BE LAST: fallback to read legacy plaintext secrets
 
 # 3. Backup & edit /etc/kubernetes/manifests/kube-apiserver.yaml:
 #    - Add flag: --encryption-provider-config=/etc/kubernetes/enc/enc.yaml
@@ -737,14 +1312,14 @@ resources:
 # 4. Re-encrypt ALL existing Secrets so none remain plaintext in etcd!
 k get secrets --all-namespaces -o json | k replace -f -
 
-# 5. Verify ciphertext prefix 'k8s:enc:aescbc:v1:key1' in etcd
+# 5. Verify ciphertext prefix 'k8s:enc:secretbox:v1:key1' in etcd
 ETCDCTL_API=3 etcdctl get /registry/secrets/default/my-secret \
   --endpoints=https://127.0.0.1:2379 \
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
   --cert=/etc/kubernetes/pki/etcd/server.crt \
   --key=/etc/kubernetes/pki/etcd/server.key | hexdump -C`,
-    deepDive: "`kube-apiserver` encrypts Secret objects right before writing them to etcd and decrypts them when serving GET requests. Keeping `identity: {}` as the LAST provider lets the API server still read older unencrypted Secrets until you rewrite them via `k replace -f -`.",
-    traps: "Putting `identity: {}` FIRST means new Secrets are stored in plaintext! Also: forgetting the `volume` + `volumeMount` in `kube-apiserver.yaml` crashes the API server on startup because it runs inside a container and cannot see `/etc/kubernetes/enc` on the host without a mount.",
+    deepDive: "`kube-apiserver` encrypts Secret objects right before writing to etcd and decrypts on GET. **Provider trade-offs:** `kms` v2 is strongest (envelope encryption backed by external HSM/cloud KMS); `secretbox` is strongest local static-key option; `aesgcm` is fast authenticated encryption requiring key rotation; `aescbc` is discouraged by K8s docs unless an exam prompt explicitly asks for it.",
+    traps: "Putting `identity: {}` FIRST disables encryption for all new writes! Always back up `kube-apiserver.yaml` outside `/etc/kubernetes/manifests/` and add BOTH `volume` and `volumeMount`.",
     docLabel: "Kubernetes Docs: Encrypting Confidential Data at Rest",
     docUrl: "https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/"
   },
@@ -753,14 +1328,14 @@ ETCDCTL_API=3 etcdctl get /registry/secrets/default/my-secret \
     cert: "CKS",
     domain: "Monitoring, Logging & Runtime",
     title: "Kubernetes API Server Audit Logging",
-    trigger: "Recording who accessed Secrets, deleted Pods, or modified ConfigMaps in a structured JSON audit log.",
+    trigger: "Recording who accessed Secrets, deleted Pods, or modified Deployments in a structured JSON audit log.",
     commands: String.raw`# 1. Create /etc/kubernetes/audit/policy.yaml (FIRST matching rule wins!)
 apiVersion: audit.k8s.io/v1
 kind: Policy
 omitStages:
   - "RequestReceived"
 rules:
-  # Log Secret access at Metadata ONLY (never log secret bodies!)
+  # Log Secret & ConfigMap access at Metadata ONLY (never leak secret bodies!)
   - level: Metadata
     resources:
     - group: ""
@@ -771,6 +1346,8 @@ rules:
     resources:
     - group: ""
       resources: ["pods"]
+    - group: "apps"
+      resources: ["deployments"]
   # Drop noisy read-only system endpoints
   - level: None
     users: ["system:kube-proxy"]
@@ -787,8 +1364,8 @@ rules:
 #    Volumes & volumeMounts (BOTH policy file AND log directory!):
 #      - /etc/kubernetes/audit (readOnly: true)
 #      - /var/log/kubernetes/audit (readOnly: false)`,
-    deepDive: "Audit levels from quietest to loudest: `None` -> `Metadata` (who/what/when, no body) -> `Request` (metadata + request body) -> `RequestResponse` (metadata + request + response bodies). Rules are evaluated top-to-bottom; the first matching rule decides the level.",
-    traps: "Forgetting to mount `/var/log/kubernetes/audit` as writable (`readOnly: false`) causes logs to vanish inside the container's ephemeral layer instead of landing on the host filesystem! Also never log Secrets at `Request` or `RequestResponse` unless explicitly told — it leaks plaintext credentials into logs.",
+    deepDive: "Audit levels from quietest to loudest: `None` -> `Metadata` (who/what/when, no body) -> `Request` (metadata + request body) -> `RequestResponse` (metadata + request + response bodies). Rules evaluate top-to-bottom; first match wins.",
+    traps: "Forgetting to mount `/var/log/kubernetes/audit` as writable (`readOnly: false`) makes logs vanish inside the container layer! Remember Deployments live in `group: \"apps\"` while Pods & Secrets live in core `group: \"\"`.",
     docLabel: "Kubernetes Docs: Auditing",
     docUrl: "https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/"
   },
@@ -796,30 +1373,38 @@ rules:
     id: "pb-cks-falco",
     cert: "CKS",
     domain: "Monitoring, Logging & Runtime",
-    title: "Falco Runtime Security & Custom Local Rules",
-    trigger: "Detecting container shells, sensitive file reads (/etc/shadow), crypto-miners, or customizing Falco alert output.",
-    commands: String.raw`# Inspect Falco service & recent runtime alerts
-systemctl status falco
-journalctl -u falco -n 50 --no-pager
-journalctl -u falco | grep -i "shadow\|shell\|bash"
+    title: "Modern Falco (`falco-modern-bpf`, `override:` Syntax & Custom Rules)",
+    trigger: "Detecting container shells or sensitive file reads (/etc/shadow), or overriding a default rule's output/priority cleanly.",
+    commands: String.raw`# 1. Identify which Falco systemd unit is running (modern Falco often uses falco-modern-bpf!)
+systemctl list-units '*falco*'
+systemctl status falco-modern-bpf falco --no-pager
+journalctl -u falco-modern-bpf -n 50 --no-pager   # or: journalctl -u falco -n 50
 
-# Validate rules BEFORE restarting Falco!
-falco -V /etc/falco/falco_rules.local.yaml
+# 2. Modern 'override:' syntax in /etc/falco/falco_rules.local.yaml
+#    (Cleanly replaces ONLY output/priority of an existing rule without duplicating condition!)
+- rule: Read sensitive file untrusted
+  output: >
+    %evt.time,%user.uid,%proc.name,%k8s.pod.name,%k8s.ns.name,%fd.name
+  priority: CRITICAL
+  override:
+    output: replace
+    priority: replace
 
-# Example custom/override rule in /etc/falco/falco_rules.local.yaml
-- rule: Read sensitive file in container
+# 3. Or define a brand-new custom rule in /etc/falco/falco_rules.local.yaml:
+- rule: Container Read Shadow
   desc: Detect any container process reading /etc/shadow
   condition: >
     open_read and container and fd.name = /etc/shadow
   output: >
     %evt.time,%user.uid,%proc.name,%k8s.pod.name,%k8s.ns.name,%container.id
   priority: CRITICAL
-  tags: [filesystem, mitre_credential_access]
+  tags: [filesystem, cks]
 
-# Reload Falco after editing rules
-systemctl restart falco`,
-    deepDive: "Falco observes every Linux syscall on the node via an eBPF probe or kernel module, enriches events with containerd/Kubernetes metadata (`%k8s.pod.name`, `%k8s.ns.name`, `%container.image.repository`), and evaluates YAML rules in real time with minimal overhead.",
-    traps: "Always place customizations in `/etc/falco/falco_rules.local.yaml` (not `/etc/falco/falco_rules.yaml`) so overrides load cleanly after defaults. Match the EXACT comma/field output format requested in CKS prompts — automated graders parse stdout/log lines strictly!",
+# 4. Validate BEFORE restarting Falco!
+falco -V /etc/falco/falco_rules.local.yaml
+systemctl restart falco-modern-bpf   # or: systemctl restart falco`,
+    deepDive: "Falco hooks Linux syscalls via modern eBPF (`falco-modern-bpf`) and enriches events with containerd/K8s metadata. The `override:` block (`replace` or `append`) lets you modify an existing vendor rule's `output`, `priority`, or `condition` cleanly in `falco_rules.local.yaml`.",
+    traps: "Check `systemctl list-units '*falco*'` first — restarting `falco` does nothing if the host runs `falco-modern-bpf.service`! Always validate with `falco -V` and match the EXACT comma-separated `output:` fields requested by exam graders.",
     docLabel: "Falco Official Docs (Exam Allowed)",
     docUrl: "https://falco.org/docs/concepts/rules/"
   },
@@ -827,13 +1412,13 @@ systemctl restart falco`,
     id: "pb-cks-apparmor-seccomp",
     cert: "CKS",
     domain: "System Hardening",
-    title: "AppArmor & Seccomp Kernel Hardening",
+    title: "AppArmor (`/proc/1/attr/current` Proof) & Seccomp Kernel Hardening",
     trigger: "Restricting container file writes/capabilities (AppArmor) or filtering Linux syscalls (Seccomp).",
-    commands: String.raw`# ===== APPARMOR (on EVERY worker node where pod may run!) =====
+    commands: String.raw`# ===== APPARMOR (Load on EVERY worker node where pod may run!) =====
 aa-status
-apparmor_parser -q /etc/apparmor.d/deny-write   # load profile into kernel
+apparmor_parser -q /etc/apparmor.d/deny-write
 
-# Apply AppArmor in Pod/Container YAML (K8s 1.30+ GA field!)
+# Apply AppArmor in Pod/Container YAML (K8s 1.30+ GA field)
 spec:
   containers:
   - name: app
@@ -842,21 +1427,23 @@ spec:
       appArmorProfile:
         type: Localhost
         localhostProfile: deny-write   # matches profile name inside file!
-# (Legacy pre-1.30 annotation: container.apparmor.security.beta.kubernetes.io/<cname>: localhost/<profile>)
+
+# TRUE PROOF AppArmor is enforcing (works even with readOnlyRootFilesystem: true!):
+k exec <pod> -n <ns> -- cat /proc/1/attr/current
+# Expected output: deny-write (enforce)
 
 # ===== SECCOMP =====
 # Custom seccomp JSON profiles live under /var/lib/kubelet/seccomp/
 ls -la /var/lib/kubelet/seccomp/profiles/audit.json
 
-# Apply RuntimeDefault or Localhost Seccomp profile
 spec:
   securityContext:
     seccompProfile:
       type: Localhost
       localhostProfile: profiles/audit.json   # relative to /var/lib/kubelet/seccomp/
-      # OR for built-in safe default: type: RuntimeDefault`,
-    deepDive: "Seccomp (Secure Computing Mode) restricts which of the ~300+ Linux kernel syscalls a container can invoke (preventing kernel exploit paths like `ptrace`, `mount`, `keyctl`). AppArmor enforces path-based MAC rules (e.g., `deny /** w,` blocks all writes). Both dramatically cut container-escape risk.",
-    traps: "For AppArmor, `localhostProfile` must match the **profile name declared inside the file** (e.g. `profile deny-write flags=...`), NOT necessarily the filename! For Seccomp `Localhost`, the path is relative to `/var/lib/kubelet/seccomp/` — do not prefix it with `/var/lib/kubelet/seccomp/`.",
+      # OR built-in safe default: type: RuntimeDefault`,
+    deepDive: "Seccomp restricts which Linux syscalls a container can invoke (`RuntimeDefault` blocks ~44 dangerous syscalls like `ptrace`, `mount`, `reboot`). AppArmor enforces path-based MAC rules. Reading `/proc/1/attr/current` queries the Linux kernel directly for PID 1's active AppArmor confinement profile.",
+    traps: "Testing `touch /tmp/x` on a pod with `readOnlyRootFilesystem: true` fails even if AppArmor is completely broken! Always verify via `cat /proc/1/attr/current` showing `<profile> (enforce)` (and/or test writes on a writable `emptyDir` mount).",
     docLabel: "Kubernetes Docs: Seccomp & AppArmor",
     docUrl: "https://kubernetes.io/docs/tutorials/security/seccomp/"
   },
@@ -864,30 +1451,114 @@ spec:
     id: "pb-cks-supply-chain",
     cert: "CKS",
     domain: "Supply Chain Security",
-    title: "Trivy Vulnerability Scanning, SBOMs (SPDX/CycloneDX) & Digest Pinning",
-    trigger: "Finding CRITICAL CVEs in running pods, generating/analyzing SBOMs, or hardening Dockerfiles.",
-    commands: String.raw`# 1. List every unique image running in a namespace
-k get pods -n prod -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.containers[*].image}{"\n"}{end}'
+    title: "Trivy Vulnerability Scanning & SBOM Auditing (Know Flags via `--help`!)",
+    trigger: "Finding CRITICAL CVEs in running pods/initContainers, deleting vulnerable workloads, or exporting SPDX/CycloneDX SBOMs.",
+    commands: String.raw`# IMPORTANT: Trivy web docs are NOT allowed in CKS — use 'trivy --help' / 'trivy image --help'!
+trivy image --help
 
-# 2. Scan image for HIGH/CRITICAL CVEs only (fast, actionable)
-trivy image --severity HIGH,CRITICAL --ignore-unfixed nginx:1.25
+# 1. List EVERY pod + both containers AND initContainers in namespace 'prod'
+k get pods -n prod -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.containers[*].image}{" "}{.spec.initContainers[*].image}{"\n"}{end}'
 
-# 3. Generate SBOM in SPDX or CycloneDX JSON format (2025/2026 CKS!)
+# 2. Scan image for CRITICAL/HIGH CVEs (exit-code 1 if found — great for scripting!)
+trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 --quiet nginx:1.25
+
+# 3. Generate & scan SBOMs in SPDX or CycloneDX JSON format
 trivy image --format spdx-json -o /tmp/app-sbom.spdx.json alpine:3.20
 trivy image --format cyclonedx -o /tmp/app-sbom.cdx.json alpine:3.20
-# Scan an existing SBOM directly for CVEs:
 trivy sbom /tmp/app-sbom.spdx.json
 
 # 4. Static analysis on Kubernetes manifests & Dockerfiles
 trivy config ./manifests/
-kubesec scan pod.yaml
+kubesec scan pod.yaml`,
+    deepDive: "Trivy scans OS packages AND language dependencies (Go, Python, Node, Java) against vulnerability databases, and can both generate and scan SPDX/CycloneDX SBOMs offline.",
+    traps: "Trivy docs (`trivy.dev`) are **NOT** on the CKS allowed browser list — practice using `trivy image --help` in the terminal! Also never forget to inspect `initContainers` when hunting vulnerable images across a namespace.",
+    docLabel: "Official LF Allowed Resources Policy",
+    docUrl: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed"
+  },
+  {
+    id: "pb-cks-bom-cosign-dockerfile",
+    cert: "CKS",
+    domain: "Supply Chain Security",
+    title: "`bom` CLI SBOMs (Allowed Docs!), `cosign` Signing & Hardened Dockerfile (Before/After)",
+    trigger: "Generating SPDX SBOMs with Kubernetes SIG's `bom`, verifying `cosign` image signatures, or hardening a vulnerable Dockerfile.",
+    commands: String.raw`# ===== 1. KUBERNETES 'bom' CLI (Docs ARE Allowed in CKS!) =====
+bom generate --image registry.k8s.io/kube-apiserver:v1.37.0 --output /tmp/apiserver.spdx
+bom generate --image alpine:3.20 --format json --output /tmp/alpine.spdx.json
+bom document outline /tmp/apiserver.spdx
 
-# 5. Pin image by immutable SHA256 digest (prevents tag mutation attacks)
-# image: nginx@sha256:04ba374043ccd2fc5c593885c0eacddebabd5ca375f9323666f28dfd5a9710e3`,
-    deepDive: "Container tags like `:1.25` or `:latest` are mutable pointers; an attacker with registry push access can silently replace the image behind a tag. Pinning `@sha256:...` guarantees cryptographic immutability, while SBOMs (SPDX/CycloneDX) provide a complete dependency inventory for instant CVE triage.",
-    traps: "When scanning images on a cluster node, remember some pods have `initContainers` too (`{.spec.initContainers[*].image}`)! Check both `containers` and `initContainers` during CKS image-audit tasks.",
-    docLabel: "Trivy Official Docs (Exam Allowed)",
-    docUrl: "https://trivy.dev/latest/docs/target/sbom/"
+# ===== 2. COSIGN KEY SIGNING & VERIFICATION =====
+cosign generate-key-pair                       # creates cosign.key + cosign.pub
+cosign sign --key cosign.key registry.local/app@sha256:<digest>
+cosign verify --key cosign.pub registry.local/app@sha256:<digest>
+
+# ===== 3. HARDENED DOCKERFILE (BEFORE vs AFTER) =====
+# --- INSECURE BEFORE ---
+# FROM ubuntu:latest            # mutable tag, huge OS + shell + apt
+# WORKDIR /app
+# COPY . .                      # copies secrets/.git, leaves Go compiler in final image
+# RUN apt-get update && apt-get install -y curl golang && go build -o server .
+# USER root                     # runs as UID 0!
+# CMD ["./server"]
+
+# --- HARDENED AFTER (Multi-stage + Distroless + Digest Pin + Non-Root) ---
+FROM golang:1.24@sha256:<builder-digest> AS builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY main.go ./
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/server .
+
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:<distroless-digest>
+COPY --from=builder /out/server /server
+USER 65532:65532
+ENTRYPOINT ["/server"]`,
+    deepDive: "`bom` is the official Kubernetes Release Engineering SPDX SBOM tool (and its CLI reference IS allowed in the CKS browser). Multi-stage + distroless builds eliminate compilers, shells (`/bin/sh`), and package managers from runtime images while `@sha256:` pinning prevents mutable tag hijacking.",
+    traps: "Always pin base images by `@sha256:` digest rather than `:latest` or mutable tags, set a numeric non-root `USER` (required so Kubernetes `runAsNonRoot: true` can verify non-root statically), and never bake secrets into `ENV`/`ARG`/`COPY` layers.",
+    docLabel: "Kubernetes bom CLI Reference (Exam Allowed)",
+    docUrl: "https://kubernetes-sigs.github.io/bom/cli-reference/"
+  },
+  {
+    id: "pb-cks-vap-registry",
+    cert: "CKS",
+    domain: "Supply Chain Security",
+    title: "Enforcing Allowed Registries via `ValidatingAdmissionPolicy` (CEL)",
+    trigger: "Blocking unapproved container image registries natively inside `kube-apiserver` without deploying external webhooks.",
+    commands: String.raw`# 1. ValidatingAdmissionPolicy: every container & initContainer image must start with registry.internal/
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: allow-only-internal-registry
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["v1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["pods"]
+  validations:
+  - expression: >
+      object.spec.containers.all(c, c.image.startsWith('registry.internal/')) &&
+      (!has(object.spec.initContainers) ||
+        object.spec.initContainers.all(c, c.image.startsWith('registry.internal/')))
+    message: "All container images must come from registry.internal/"
+---
+# 2. Bind policy to namespaces labeled policy=strict (or cluster-wide by omitting namespaceSelector)
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: allow-only-internal-registry-binding
+spec:
+  policyName: allow-only-internal-registry
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        policy: strict`,
+    deepDive: "`ValidatingAdmissionPolicy` (GA since K8s 1.30) runs CEL expressions in-process inside `kube-apiserver` during the Validating Admission stage—zero webhook latency, zero certificate management, and native `Deny`/`Warn`/`Audit` actions.",
+    traps: "Always check `initContainers` (guarded with `!has(object.spec.initContainers) || ...` so Pods without initContainers don't error!) and remember `ephemeralContainers` or `Deployments` (`object.spec.template.spec.containers`) if the prompt targets Deployments instead of Pods.",
+    docLabel: "Kubernetes Docs: Validating Admission Policy",
+    docUrl: "https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/"
   },
   {
     id: "pb-cks-imagepolicywebhook",
@@ -921,9 +1592,9 @@ kubesec scan pod.yaml
 #    - Mount /etc/kubernetes/epconfig (volume + volumeMount, readOnly: true)
 
 # 3. Verify webhook rejects bad image when backend denies or is unreachable
-k run test --image=nginx:latest   # should be Denied!`,
-    deepDive: "`ImagePolicyWebhook` intercepts every Pod creation/update before persistence to etcd and sends an `ImageReview` JSON payload over HTTPS to an external scanner backend. Setting `defaultAllow: false` enforces **implicit deny (fail-closed)** if the scanner service is down.",
-    traps: "Check ALL FOUR pieces: (1) `defaultAllow: false` in `admission_config.json`, (2) correct HTTPS `server:` and cert paths in the webhook's `kubeconfig`, (3) BOTH flags in `kube-apiserver.yaml`, AND (4) hostPath `volume` + `volumeMount` so `kube-apiserver` can read those files!",
+k run test --image=nginx:latest   # should be Forbidden!`,
+    deepDive: "`ImagePolicyWebhook` intercepts Pod creation/update before persistence and sends an `ImageReview` JSON payload over HTTPS to an external scanner backend. Setting `defaultAllow: false` enforces **implicit deny (fail-closed)** if the scanner service is unreachable.",
+    traps: "Verify ALL FOUR pieces: (1) `defaultAllow: false`, (2) valid HTTPS `server:` + certs in the webhook `kubeconfig`, (3) BOTH flags in `kube-apiserver.yaml`, AND (4) hostPath `volume` + `volumeMount` so `kube-apiserver` can read the config dir!",
     docLabel: "Kubernetes Docs: ImagePolicyWebhook",
     docUrl: "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#imagepolicywebhook"
   },
@@ -931,15 +1602,15 @@ k run test --image=nginx:latest   # should be Denied!`,
     id: "pb-cks-kubebench-cis",
     cert: "CKS",
     domain: "Cluster Setup",
-    title: "CIS Benchmark Remediation (kube-bench) & Ingress TLS",
-    trigger: "Auditing master/worker hardening against CIS Kubernetes Benchmark or terminating HTTPS on Ingress.",
-    commands: String.raw`# 1. Run kube-bench against control plane or worker node
+    title: "CIS Benchmark Remediation (`kube-bench`) & Binary Integrity",
+    trigger: "Auditing master/worker/etcd hardening against the CIS Kubernetes Benchmark and fixing FAIL checks safely.",
+    commands: String.raw`# 1. Run kube-bench against control plane, worker node, or etcd
 kube-bench run --targets master
 kube-bench run --targets node
 kube-bench run --targets etcd
 
 # Common CIS remediations:
-# kube-apiserver: --profiling=false, --anonymous-auth=false, --authorization-mode=Node,RBAC
+# kube-apiserver: --profiling=false, --authorization-mode=Node,RBAC
 # kube-controller-manager: --profiling=false, --use-service-account-credentials=true
 # kube-scheduler: --profiling=false
 # etcd: --client-cert-auth=true, --peer-client-cert-auth=true, --auto-tls=false
@@ -949,36 +1620,81 @@ kube-bench run --targets etcd
 #   readOnlyPort: 0
 #   protectKernelDefaults: true
 
-# 2. Verify Kubernetes binary integrity via SHA512
-sha512sum /usr/bin/kubelet
-
-# 3. Create TLS Secret & configure Ingress HTTPS termination
-k create secret tls web-tls --cert=server.crt --key=server.key -n web
-# Under Ingress spec:
-#   tls:
-#   - hosts: ["app.example.com"]
-#     secretName: web-tls`,
-    deepDive: "CIS Kubernetes Benchmark codifies battle-tested hardening baselines for every control-plane and node daemon. `kube-bench` inspects live process flags, config files, and file permissions (`chmod 600 /etc/kubernetes/manifests/*.yaml`) and outputs actionable remediation text for every `[FAIL]`.",
-    traps: "After editing `/var/lib/kubelet/config.yaml` on a worker node, remember to run `systemctl restart kubelet`! Also avoid setting `--anonymous-auth=false` if liveness probes on `kube-apiserver` hit `/livez` without auth? Actually kubelet probes work fine on modern kubeadm, or check `kube-apiserver.yaml` probes if apiserver restarts.",
+# 2. Verify Kubernetes binary cryptographic integrity via SHA512
+sha512sum /usr/bin/kubelet`,
+    deepDive: "CIS Kubernetes Benchmark codifies hardening baselines for every control-plane and worker daemon. `kube-bench` inspects live process flags, config files, and file permissions (`chmod 600 /etc/kubernetes/manifests/*.yaml`) and prints exact remediation text for every `[FAIL]`.",
+    traps: "MAJOR KUBEADM TRAP: Setting `--anonymous-auth=false` on `kube-apiserver` in a standard `kubeadm` cluster causes `kubelet`'s own unauthenticated `/livez` and `/readyz` HTTP probes to receive `401 Unauthorized`, putting `kube-apiserver` into an endless restart loop! Only disable anonymous auth on apiserver if probes are also updated or explicitly instructed (always disable anonymous auth on `kubelet`, however, via `authentication.anonymous.enabled: false`!).",
     docLabel: "Aqua Security: kube-bench Docs",
     docUrl: "https://aquasecurity.github.io/kube-bench/"
+  },
+  {
+    id: "pb-cks-cilium-netpol",
+    cert: "CKS",
+    domain: "Cluster Setup",
+    title: "`CiliumNetworkPolicy` (L3/L4/L7 HTTP & DNS Enforcement — Allowed Docs!)",
+    trigger: "Enforcing L7 HTTP method/path rules, FQDN egress, or identity-based eBPF policies with Cilium.",
+    commands: String.raw`# Inspect CiliumNetworkPolicies & Cilium endpoints
+k get cnp,ccnp -A
+k describe cnp api-l7-policy -n prod
+
+# Example CiliumNetworkPolicy: L3/L4 pod identity + L7 HTTP GET /health & /api/* only!
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: api-l7-policy
+  namespace: prod
+spec:
+  endpointSelector:
+    matchLabels:
+      app: api
+  ingress:
+  - fromEndpoints:
+    - matchLabels:
+        app: web
+        io.kubernetes.pod.namespace: frontend
+    toPorts:
+    - ports:
+      - port: "8080"
+        protocol: TCP
+      rules:
+        http:
+        - method: "GET"
+          path: "/api/.*"
+        - method: "GET"
+          path: "/health"
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: kube-system
+        k8s-app: kube-dns
+    toPorts:
+    - ports:
+      - port: "53"
+        protocol: ANY
+      rules:
+        dns:
+        - matchPattern: "*"`,
+    deepDive: "Unlike standard Kubernetes `NetworkPolicy` (L3/L4 only), `CiliumNetworkPolicy` (`cilium.io/v2`) enforces L7 rules (`http` method/path/headers, `dns` `matchPattern`/`toFQDNs`, Kafka/gRPC) via eBPF + embedded Envoy, and `docs.cilium.io` IS allowed during the CKS exam!",
+    traps: "In `CiliumNetworkPolicy`, `port:` is a **string** (`\"8080\"`, not integer `8080`), and cross-namespace pod selection uses the special label `io.kubernetes.pod.namespace: <ns>` inside `fromEndpoints[].matchLabels`!",
+    docLabel: "Cilium Official Docs (Exam Allowed)",
+    docUrl: "https://docs.cilium.io/en/stable/security/policy/"
   },
   {
     id: "pb-cks-cilium-istio-sandbox",
     cert: "CKS",
     domain: "Minimize Microservice Vulnerabilities",
-    title: "Cilium Pod-to-Pod Encryption, Istio STRICT mTLS & gVisor RuntimeClass",
+    title: "Cilium Pod-to-Pod Encryption, Istio (`security.istio.io/v1`) STRICT mTLS & gVisor",
     trigger: "Enforcing encrypted Pod-to-Pod traffic across nodes or isolating untrusted workloads in a sandboxed runtime.",
-    commands: String.raw`# ===== 1. CILIUM TRANSPARENT ENCRYPTION (2025/2026 CKS!) =====
+    commands: String.raw`# ===== 1. CILIUM TRANSPARENT ENCRYPTION (CLI vs Agent Pod!) =====
 cilium status
-cilium encrypt status
-# Check Cilium ConfigMap for wireguard/ipsec encryption setting:
+cilium encryption status                                    # Cilium CLI command
+k -n kube-system exec ds/cilium -- cilium-dbg encrypt status  # inside Cilium agent pod
 k get cm cilium-config -n kube-system -o yaml | grep -i encrypt
 
-# ===== 2. ISTIO STRICT mTLS (PeerAuthentication) =====
+# ===== 2. ISTIO STRICT mTLS (GA apiVersion: security.istio.io/v1) =====
 k label ns payments istio-injection=enabled --overwrite
 cat <<'EOF' | k apply -f -
-apiVersion: security.istio.io/v1beta1
+apiVersion: security.istio.io/v1
 kind: PeerAuthentication
 metadata:
   name: default
@@ -999,10 +1715,10 @@ EOF
 # Reference in Pod spec:
 # spec:
 #   runtimeClassName: gvisor`,
-    deepDive: "By default, pod-to-pod traffic crosses nodes in **plaintext**! Cilium encrypts node-to-node packets transparently at L3/L4 using WireGuard/IPsec via eBPF (no sidecars needed). Istio provides L7 identity-based mutual TLS via Envoy sidecars (`PeerAuthentication: STRICT` drops plaintext). `RuntimeClass` routes container creation to a hardened CRI handler like `runsc` (gVisor) configured in `/etc/containerd/config.toml`.",
-    traps: "For Istio `PeerAuthentication`, applying it to a namespace WITHOUT `istio-injection=enabled` (and restarting existing pods so sidecars inject!) won't protect existing pods. For `RuntimeClass`, the `handler:` field must exactly match the handler name registered in `containerd` config.",
-    docLabel: "Kubernetes Docs: RuntimeClass",
-    docUrl: "https://kubernetes.io/docs/concepts/containers/runtime-class/"
+    deepDive: "By default, pod-to-pod traffic crosses nodes in **plaintext**. Cilium encrypts node-to-node packets transparently at L3/L4 via WireGuard/IPsec in eBPF (no sidecars). Istio enforces L7 mutual TLS via Envoy sidecars (`PeerAuthentication` `STRICT`). `RuntimeClass` routes container creation to a sandboxed handler like `runsc` configured in `/etc/containerd/config.toml`.",
+    traps: "Note the exact Cilium command difference: `cilium encryption status` with the CLI vs `cilium-dbg encrypt status` inside the agent pod! For Istio, use GA `security.istio.io/v1` and restart existing pods after adding `istio-injection=enabled` so sidecars inject.",
+    docLabel: "Istio PeerAuthentication Docs (Exam Allowed)",
+    docUrl: "https://istio.io/latest/docs/reference/config/security/peer_authentication/"
   },
   {
     id: "pb-cks-metadata-immutability",
@@ -1035,9 +1751,9 @@ cat /proc/<pid>/cmdline | tr '\0' ' '; echo
 ls -la /proc/<pid>/fd
 strace -f -p <pid> -e trace=openat,execve,connect 2>&1 | head -n 30
 
-# 3. Isolate without destroying forensic state? Apply a deny-all NetworkPolicy to its label!`,
-    deepDive: "Cloud providers expose node IAM tokens at `http://169.254.169.254/latest/meta-data/`. If a web pod has an SSRF vulnerability, attackers query that link-local IP to steal node cloud credentials. During incident response, scaling to 0 or deleting a pod destroys volatile state — isolate with a deny-all NetworkPolicy first if forensics are required.",
-    traps: "Remember to still allow CoreDNS (port 53) or cluster pod CIDR if your egress policy restricts all traffic; `0.0.0.0/0 except 169.254.169.254/32` keeps DNS and other traffic working while blocking only the metadata endpoint.",
+# 3. Isolate without destroying forensic state: apply a deny-all NetworkPolicy to its label!`,
+    deepDive: "Cloud providers expose node IAM tokens at `http://169.254.169.254/latest/meta-data/`. If a web pod has an SSRF flaw, attackers steal node cloud credentials unless egress to `169.254.169.254/32` is blocked. During incident response, isolating with a deny-all NetworkPolicy preserves volatile memory/process forensics before deletion.",
+    traps: "`0.0.0.0/0 except 169.254.169.254/32` keeps DNS and outbound traffic working while blocking only the metadata IP.",
     docLabel: "Kubernetes Docs: Securing a Cluster",
     docUrl: "https://kubernetes.io/docs/tasks/administer-cluster/securing-a-cluster/"
   }
