@@ -32,7 +32,7 @@ window.EXAM_DATA.quizBank = [
       "The Deployment lacks a `PodDisruptionBudget`"
     ],
     answer: 0,
-    explain: "Endpoints/EndpointSlices only populate for Pods whose labels match `spec.selector` AND whose `readinessProbe` is currently passing."
+    explain: "A Service only routes to Pods whose labels match `spec.selector` AND whose `readinessProbe` is passing — not-ready Pods stay in the EndpointSlice with `ready: false` (and `kubectl get endpoints` shows `<none>`). Prefer `kubectl get endpointslices -l kubernetes.io/service-name=<svc>`; the Endpoints API is deprecated since v1.33."
   },
   {
     id: "q4",
@@ -309,7 +309,7 @@ window.EXAM_DATA.quizBank = [
     explain: "`ss -tlnp` (`-t` TCP, `-l` listening, `-n` numeric, `-p` process) is the fast modern replacement for `netstat`."
   },
 
-  // ==================== LFCS EXPANDED BANK (q25-q44 + q80-q90 = 35 LFCS TOTAL) ====================
+  // ==================== LFCS EXPANDED BANK (q25-q44 + q80-q90 = 36 LFCS TOTAL incl. legacy) ====================
   {
     id: "q25",
     cert: "LFCS",
@@ -505,10 +505,10 @@ window.EXAM_DATA.quizBank = [
     id: "q39",
     cert: "LFCS",
     topic: "Linux Networking",
-    prompt: "Before reloading `sshd` after editing `/etc/ssh/sshd_config.d/99-hardening.conf`, which command verifies syntax so you don't break SSH?",
+    prompt: "Before reloading `sshd` after editing `/etc/ssh/sshd_config.d/00-hardening.conf`, which command verifies syntax so you don't break SSH?",
     options: ["ssh-keygen -t", "systemctl verify sshd", "sshd -t", "ssh -G localhost"],
     answer: 2,
-    explain: "`sshd -t` parses the full SSH daemon configuration and reports any invalid directive or line number before you reload."
+    explain: "`sshd -t` parses the full SSH daemon configuration and reports any invalid directive or line number before you reload. Then confirm the EFFECTIVE values with `sshd -T` — sshd keeps the first value it reads, so a low-numbered drop-in (`00-`) beats Ubuntu's `50-cloud-init.conf`."
   },
   {
     id: "q40",
@@ -576,7 +576,7 @@ window.EXAM_DATA.quizBank = [
     explain: "A trailing `/` on an `rsync` source means 'copy contents of this directory'; omitting it copies the directory itself as a subdirectory."
   },
 
-  // ==================== CKA EXPANDED BANK (q45-q58 + q91-q98 = 35 CKA TOTAL) ====================
+  // ==================== CKA EXPANDED BANK (q45-q58 + q91-q98 = 37 CKA TOTAL incl. legacy) ====================
   {
     id: "q45",
     cert: "CKA",
@@ -764,7 +764,7 @@ window.EXAM_DATA.quizBank = [
     explain: "While `kube-apiserver` is down, `kubectl` cannot work. Use `crictl ps -a` / `crictl logs <cid>` and `journalctl -u kubelet` to read the exact startup flag or YAML error."
   },
 
-  // ==================== CKS EXPANDED BANK (q59-q79 + q99-q105 = 35 CKS TOTAL) ====================
+  // ==================== CKS EXPANDED BANK (q59-q79 + q99-q105 = 32 CKS TOTAL incl. legacy) ====================
   {
     id: "q59",
     cert: "CKS",
@@ -1060,7 +1060,7 @@ window.EXAM_DATA.quizBank = [
     explain: "Mounting an `emptyDir` (optionally with `sizeLimit`) at `/tmp` preserves an immutable root filesystem against binary tampering while giving the app isolated scratch space."
   },
 
-  // ==================== NEW LFCS QUESTIONS (q80-q90 -> 35 LFCS TOTAL) ====================
+  // ==================== NEW LFCS QUESTIONS (q80-q90 -> 36 LFCS TOTAL) ====================
   {
     id: "q80",
     cert: "LFCS",
@@ -1073,7 +1073,7 @@ window.EXAM_DATA.quizBank = [
       "21/tcp, 25/tcp, and 110/tcp"
     ],
     answer: 0,
-    explain: "Official LFCS instructions explicitly warn never to block incoming `8080/tcp`, `4505/tcp`, or `4506/tcp` (used by the exam harness and SaltStack) — blocking them can sever your exam VM connection!"
+    explain: "Official LFCS instructions explicitly warn never to block incoming `8080/tcp`, `4505/tcp`, or `4506/tcp` — including in the distribution's default firewall config files. They don't say why, but 4505/4506 are SaltStack's default ports, so the exam harness likely depends on them."
   },
   {
     id: "q81",
@@ -1179,13 +1179,13 @@ window.EXAM_DATA.quizBank = [
     topic: "Linux Networking",
     prompt: "You added `nftables` MASQUERADE NAT rules on a Linux router, but clients behind the router still cannot reach the internet. Which kernel parameter and persistence step are most commonly missed?",
     options: [
-      "`net.ipv4.ip_forward = 1` in `/etc/sysctl.d/*.conf` (`sysctl --system`) AND saving `nft list ruleset > /etc/nftables.conf`",
+      "`net.ipv4.ip_forward = 1` in `/etc/sysctl.d/*.conf` (`sysctl --system`) AND persisting the NAT table in `/etc/nftables.conf` with `nftables.service` enabled",
       "`vm.swappiness = 0` AND `systemctl restart chronyd`",
       "`net.ipv4.conf.all.rp_filter = 1` AND `modprobe xfs`",
       "`fs.file-max = 65535` AND `exportfs -rav`"
     ],
     answer: 0,
-    explain: "Without `net.ipv4.ip_forward = 1`, the Linux kernel drops forwarded packets between interfaces even when NAT rules are right; saving to `/etc/nftables.conf` ensures rules survive reboot."
+    explain: "Without `net.ipv4.ip_forward = 1`, the Linux kernel drops forwarded packets between interfaces even when NAT rules are right. Persist only your own table (`nft list table ip nat`) into `/etc/nftables.conf` — a full `nft list ruleset` dump would also capture ufw/firewalld/Docker tables."
   },
   {
     id: "q89",
@@ -1211,7 +1211,7 @@ window.EXAM_DATA.quizBank = [
     explain: "`git checkout -b hotfix` (or `git switch -c hotfix`) creates and switches to the branch; switching back to `main` and running `git merge hotfix` integrates the commit."
   },
 
-  // ==================== NEW CKA QUESTIONS (q91-q98 -> 35 CKA TOTAL, HEAVY TROUBLESHOOTING!) ====================
+  // ==================== NEW CKA QUESTIONS (q91-q98 -> 37 CKA TOTAL, HEAVY TROUBLESHOOTING!) ====================
   {
     id: "q91",
     cert: "CKA",
@@ -1325,7 +1325,7 @@ window.EXAM_DATA.quizBank = [
     explain: "Raft consensus requires a strict majority (`floor(N/2)+1`). Always run odd numbers of etcd members (3 tolerates 1 failure; 5 tolerates 2)."
   },
 
-  // ==================== NEW CKS QUESTIONS (q99-q105 -> 35 CKS TOTAL) ====================
+  // ==================== NEW CKS QUESTIONS (q99-q105 -> 32 CKS TOTAL) ====================
   {
     id: "q99",
     cert: "CKS",
@@ -1338,7 +1338,7 @@ window.EXAM_DATA.quizBank = [
       "`etcd` stops accepting writes"
     ],
     answer: 1,
-    explain: "Classic `kubeadm` CKS trap! Unlike `kubelet` (where `authentication.anonymous.enabled: false` is always safe), `kube-apiserver`'s static pod probes hit `/livez` and `/readyz` unauthenticated by default."
+    explain: "Classic `kubeadm` CKS trap! Unlike `kubelet` (where `authentication.anonymous.enabled: false` is always safe), `kube-apiserver`'s static pod probes hit `/livez` and `/readyz` unauthenticated by default. Modern fix (stable since v1.34): an `AuthenticationConfiguration` allowing anonymous requests only for `/livez`, `/readyz` and `/healthz`."
   },
   {
     id: "q100",
@@ -1361,12 +1361,12 @@ window.EXAM_DATA.quizBank = [
     prompt: "Why do Kubernetes docs mark `aescbc` as NOT recommended for new etcd `EncryptionConfiguration` setups, and which providers are preferred?",
     options: [
       "`aescbc` only supports 16-byte keys; prefer `identity`",
-      "`aescbc` is vulnerable to padding oracle attacks; prefer `kms` (v2), `secretbox`, or `aesgcm` (with key rotation)",
+      "`aescbc` is vulnerable to padding oracle attacks; prefer `kms` (v2) or `secretbox` (`aesgcm` only with automated key rotation)",
       "`aescbc` cannot encrypt Secrets larger than 64 KiB; prefer `base64`",
       "`aescbc` was removed in Kubernetes v1.30"
     ],
     answer: 1,
-    explain: "Kubernetes documentation explicitly discourages `aescbc` for new clusters in favor of `kms` v2 (external envelope encryption), `secretbox` (strongest static local key), or `aesgcm`."
+    explain: "Kubernetes documentation calls `aescbc` weak and ranks `kms` v2 (external envelope encryption) strongest, with `secretbox` the strongest static local key. `aesgcm` is not recommended unless an automated key rotation scheme is in place (keys must rotate every 200,000 writes)."
   },
   {
     id: "q102",

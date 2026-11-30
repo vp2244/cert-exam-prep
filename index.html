@@ -22,7 +22,7 @@
             <h1>LFCS + CKA + CKS<br />Mastery Console</h1>
             <p class="subtitle">
               Full certification roadmap with LFCS → CKA → CKS checkpoints, official domain blueprints, production internals,
-              43 copyable playbooks, 24 live-terminal drills, and 105 option-shuffled exam questions.
+              43 copyable playbooks, 57 live-terminal drills, and 105 option-shuffled exam questions.
             </p>
           </div>
           <div class="hero-backup-actions">
@@ -59,7 +59,7 @@
           </div>
           <div class="stat-card">
             <span class="stat-label">Hands-On Drills</span>
-            <span class="stat-value" x-text="completedLabsCount + ' / ' + labs.length">0 / 18</span>
+            <span class="stat-value" x-text="completedLabsCount + ' / ' + labs.length">0 / 57</span>
             <span class="stat-sub">Live terminal labs done</span>
           </div>
           <div class="stat-card">
@@ -478,6 +478,11 @@
                   ></button>
                 </div>
                 <pre class="code-box verify-box"><code x-text="lab.verify"></code></pre>
+
+                <div class="callout verify" x-show="lab.deepDive">
+                  <span class="callout-title">Beyond the Answer</span>
+                  <p x-text="lab.deepDive"></p>
+                </div>
               </div>
             </article>
           </template>

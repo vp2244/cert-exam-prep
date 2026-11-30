@@ -163,6 +163,9 @@ podman run -d --name web \
   -v /srv/html:/usr/share/nginx/html:ro,Z \
   --restart=always \
   nginx:1.27
+systemctl enable --now podman-restart.service  # REQUIRED for --restart=always to survive a reboot (podman has no daemon)
+# Docker equivalent (dockerd applies restart policies at boot):
+# docker run -d --name web --restart unless-stopped -p 8888:80 -v /srv/html:/usr/share/nginx/html:ro nginx:1.27
 podman ps -a && podman logs --tail 20 web
 podman exec -it web sh
 
@@ -177,7 +180,7 @@ virt-install --name vm2 --memory 1024 --vcpus 1 \
   --disk path=/var/lib/libvirt/images/vm2.qcow2,size=10 \
   --os-variant ubuntu24.04 --network network=default --import --noautoconsole`,
     deepDive: "On SELinux hosts, adding `:Z` to a `podman`/`docker` bind mount (`-v /host:/ctr:Z`) automatically relabels the host directory with a private container SELinux context so the container isn't blocked by Permission Denied. For `virsh`, `--config` persists to the VM XML across reboots while `--live` updates a running VM.",
-    traps: "Remember the package-owner lookup difference: `dpkg -S <path>` on Debian/Ubuntu vs `rpm -qf <path>` on RHEL/Rocky. In `virsh`, changing memory without `--config` resets back to the old value after the VM restarts!",
+    traps: "Remember the package-owner lookup difference: `dpkg -S <path>` on Debian/Ubuntu vs `rpm -qf <path>` on RHEL/Rocky. In `virsh`, changing memory without `--config` resets back to the old value after the VM restarts! Podman `--restart=always` alone does NOT survive a reboot — enable `podman-restart.service` or define a Quadlet `.container` unit in `/etc/containers/systemd/`.",
     docLabel: "libvirt virsh Command Reference",
     docUrl: "https://libvirt.org/manpages/virsh.html"
   },
@@ -286,6 +289,12 @@ sysctl --system
 ufw allow 22/tcp && ufw allow 443/tcp
 ufw allow 8080/tcp && ufw allow 4505/tcp && ufw allow 4506/tcp
 ufw --force enable && ufw status verbose
+# UFW port redirect 8888 -> 80: add to /etc/ufw/before.rules ABOVE the *filter section,
+# then 'ufw allow 80/tcp' (INPUT sees port 80 after REDIRECT) and 'ufw reload':
+#   *nat
+#   :PREROUTING ACCEPT [0:0]
+#   -A PREROUTING -p tcp --dport 8888 -j REDIRECT --to-ports 80
+#   COMMIT
 
 # 2) firewalld (RHEL/Rocky) — redirect safe port 8888 -> 80 (NEVER redirect 8080!)
 firewall-cmd --permanent --add-port=8080/tcp --add-port=4505/tcp --add-port=4506/tcp
@@ -293,7 +302,7 @@ firewall-cmd --permanent --add-port=8888/tcp
 firewall-cmd --permanent --add-forward-port=port=8888:proto=tcp:toport=80
 firewall-cmd --reload && firewall-cmd --list-all`,
     deepDive: "Network troubleshooting follows the stack: Layer 2/3 link & IP (`ip -br addr`), routing (`ip route get <dest>`), firewall (`nft list ruleset` / `ufw` / `firewall-cmd`), listening socket (`ss -tulpn`), and DNS (`getent` / `dig`).",
-    traps: "LFCS EXAM HAZARD: Official LFCS instructions strictly forbid blocking incoming ports `8080/tcp`, `4505/tcp`, and `4506/tcp` (used by the exam harness/SaltStack). Also in `firewalld`, `--permanent` does NOT take effect until `firewall-cmd --reload`!",
+    traps: "LFCS EXAM HAZARD: Official LFCS instructions strictly forbid blocking incoming ports `8080/tcp`, `4505/tcp`, and `4506/tcp` (the instructions give no reason; 4505/4506 are SaltStack's default ports). Also in `firewalld`, `--permanent` does NOT take effect until `firewall-cmd --reload`!",
     docLabel: "Linux Networking Fundamentals",
     docUrl: "https://www.digitalocean.com/community/tutorials/an-introduction-to-networking-terminology-interfaces-and-protocols"
   },
@@ -303,7 +312,24 @@ firewall-cmd --reload && firewall-cmd --list-all`,
     domain: "Networking",
     title: "Bonding, Bridges, Persistent Static Routes, nftables/iptables NAT & Reverse Proxies",
     trigger: "Configuring NIC teaming/bridges, persistent routes, raw nftables/iptables NAT, or nginx/HAProxy load balancers.",
-    commands: String.raw`# ===== 1. PERSISTENT STATIC ROUTES, BRIDGES & BONDING (nmcli) =====
+    commands: String.raw`# ===== 0. NETPLAN (Ubuntu): /etc/netplan/60-exam.yaml (chmod 600) =====
+# network:
+#   version: 2
+#   ethernets:
+#     eth1:
+#       addresses: [192.168.50.10/24]
+#       routes: [{ to: 10.20.0.0/24, via: 192.168.50.1 }]
+#     eth2: {}
+#     eth3: {}
+#   bonds:
+#     bond0:
+#       interfaces: [eth2, eth3]
+#       addresses: [10.10.10.5/24]
+#       parameters: { mode: active-backup, mii-monitor-interval: 100 }
+netplan generate && netplan try      # auto-reverts after 120 s unless you confirm
+netplan apply
+
+# ===== 1. PERSISTENT STATIC ROUTES, BRIDGES & BONDING (nmcli) =====
 # Add persistent static route
 nmcli con mod eth0 +ipv4.routes "10.50.0.0/24 192.168.1.1"
 nmcli con up eth0 && ip route
@@ -326,7 +352,12 @@ nft 'add chain ip nat prerouting { type nat hook prerouting priority dstnat; }'
 nft 'add chain ip nat postrouting { type nat hook postrouting priority srcnat; }'
 nft add rule ip nat prerouting tcp dport 8888 redirect to :80
 nft add rule ip nat postrouting oifname "eth0" masquerade
-nft list ruleset > /etc/nftables.conf          # persist!
+# prerouting never sees connections made FROM this host — add an output hook for local traffic:
+nft 'add chain ip nat output { type nat hook output priority -100; }'
+nft add rule ip nat output tcp dport 8888 redirect to :80
+# Persist ONLY your table (a full 'nft list ruleset' also captures ufw/firewalld/docker/kube-proxy tables!)
+{ echo '#!/usr/sbin/nft -f'; echo 'table ip nat'; echo 'delete table ip nat'; nft list table ip nat; } > /etc/nftables.conf
+nft -c -f /etc/nftables.conf && systemctl enable nftables
 
 # iptables equivalent:
 iptables -t nat -A PREROUTING -p tcp --dport 8888 -j REDIRECT --to-port 80
@@ -358,7 +389,7 @@ server {
 #   server s2 127.0.0.1:9002 check
 # Validate: haproxy -c -f /etc/haproxy/haproxy.cfg && systemctl reload haproxy`,
     deepDive: "For NAT/MASQUERADE routing between interfaces to pass forwarded packets, `net.ipv4.ip_forward = 1` MUST be enabled in sysctl! Always validate proxy configs with `nginx -t` or `haproxy -c -f` before reloading.",
-    traps: "Remember to persist `nft list ruleset > /etc/nftables.conf` (and `systemctl enable nftables`) or `netfilter-persistent save` for iptables — runtime rules vanish on reboot.",
+    traps: "Runtime rules vanish on reboot: persist ONLY your own table into `/etc/nftables.conf` (check it with `nft -c -f`) and `systemctl enable nftables` — on RHEL the service loads `/etc/sysconfig/nftables.conf`. For iptables use `netfilter-persistent save`. Never dump `nft list ruleset` wholesale on a host running ufw, firewalld, Docker or kube-proxy. Find out which stack owns an interface (`ls /etc/netplan`, `nmcli dev status`, `networkctl list`) before editing — the other one persists nothing.",
     docLabel: "nftables Wiki: NAT & Masquerading",
     docUrl: "https://wiki.nftables.org/wiki-nftables/index.php/Performing_Network_Address_Translation_(NAT)"
   },
@@ -417,12 +448,20 @@ restorecon -Rv /srv/web
 setsebool -P httpd_can_network_connect on
 ausearch -m avc -ts recent
 
-# SSH safe hardening (/etc/ssh/sshd_config.d/99-hardening.conf)
+# AppArmor diagnostics & remediation (Ubuntu/Debian)
+aa-status
+aa-enforce /etc/apparmor.d/usr.sbin.nginx          # or aa-complain (package apparmor-utils)
+apparmor_parser -r /etc/apparmor.d/usr.sbin.nginx
+journalctl -k | grep 'apparmor="DENIED"'
+
+# SSH safe hardening (/etc/ssh/sshd_config.d/00-hardening.conf — the FIRST value read wins!)
 # PermitRootLogin no | PasswordAuthentication no | PubkeyAuthentication yes
-sshd -t && systemctl reload sshd
-sshd -T | grep -E 'permitrootlogin|passwordauthentication'`,
+sshd -t && (systemctl reload ssh 2>/dev/null || systemctl reload sshd)   # Ubuntu unit = ssh, RHEL = sshd
+sshd -T | grep -E 'permitrootlogin|passwordauthentication'
+# Ubuntu 22.10+/24.04 is socket-activated: after changing Port/ListenAddress run
+# systemctl daemon-reload && systemctl restart ssh.socket`,
     deepDive: "Discretionary Access Control (`rwx`) runs first; Mandatory Access Control (SELinux or AppArmor) runs second. Even root is blocked by SELinux if `httpd_t` reads a file labeled `user_home_t` or binds an unallowed port without `semanage port -a -t http_port_t -p tcp 8888`.",
-    traps: "Using `chcon` is temporary (wiped by `restorecon` or filesystem relabeling). For persistence across relabels, always register with `semanage fcontext -a` followed by `restorecon -Rv`.",
+    traps: "Using `chcon` is temporary (wiped by `restorecon` or filesystem relabeling). For persistence across relabels, always register with `semanage fcontext -a` followed by `restorecon -Rv`. For SSH: sshd keeps the FIRST value it reads per keyword and reads `sshd_config.d/*.conf` in lexical order — Ubuntu cloud images ship `50-cloud-init.conf` with `PasswordAuthentication yes`, so a `99-` file silently loses. Always confirm with `sshd -T`.",
     docLabel: "Red Hat SELinux Troubleshooting",
     docUrl: "https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/using_selinux/troubleshooting-problems-related-to-selinux_using-selinux"
   },
@@ -440,19 +479,22 @@ git status && git diff
 git add nginx.conf && git commit -m "Enable TLS"
 git checkout main && git merge fix-nginx
 git log --oneline --graph -n 10
+git remote -v && git push -u origin main      # publish a branch
+git revert <sha>                              # safe undo on shared history (vs. git reset --hard = local only)
 
 # ===== 2. OPENSSL: SELF-SIGNED, CSR, LOCAL CA SIGNING & S_CLIENT =====
 # A) Self-signed cert + key in one command
 openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
   -keyout self.key -out self.crt -subj "/CN=portal.internal"
 
-# B) Generate Private Key + Certificate Signing Request (CSR)
+# B) Generate Private Key + CSR WITH SANs (curl/browsers ignore CN for hostname checks!)
 openssl genrsa -out app.key 2048
-openssl req -new -key app.key -out app.csr -subj "/CN=app.internal/O=Ops"
+openssl req -new -key app.key -out app.csr -subj "/CN=app.internal/O=Ops" \
+  -addext "subjectAltName=DNS:app.internal,DNS:www.app.internal"
 
-# C) Sign CSR using a local CA (ca.crt + ca.key)
+# C) Sign CSR using a local CA (ca.crt + ca.key) and COPY its SANs (OpenSSL 3)
 openssl x509 -req -in app.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
-  -out app.crt -days 365
+  -copy_extensions copyall -out app.crt -days 365
 
 # D) Inspect cert file & debug live remote HTTPS server handshake
 openssl x509 -in app.crt -noout -subject -issuer -dates -ext subjectAltName
@@ -460,7 +502,7 @@ openssl verify -CAfile ca.crt app.crt
 echo | openssl s_client -connect app.internal:443 -servername app.internal 2>/dev/null \
   | openssl x509 -noout -subject -issuer -dates`,
     deepDive: "`openssl s_client -connect host:443 -servername host` sends the TLS SNI header and displays the exact certificate chain served by a live web server/Ingress — indispensable for diagnosing expired certs or mismatched CN/SANs.",
-    traps: "Forgetting `-nodes` on `openssl req` prompts for a private-key passphrase, which causes `nginx`/`httpd` to hang or fail on boot! Always lock down private keys with `chmod 600 *.key`.",
+    traps: "Forgetting `-nodes` on `openssl req` prompts for a private-key passphrase, which causes `nginx`/`httpd` to hang or fail on boot! Always lock down private keys with `chmod 600 *.key`. `openssl x509 -req` drops the CSR's extensions unless you pass `-copy_extensions copyall` (or `-extfile`) — a cert without SANs still passes `openssl verify` but fails in real clients.",
     docLabel: "OpenSSL x509 Manual",
     docUrl: "https://docs.openssl.org/master/man1/openssl-x509/"
   },
@@ -518,11 +560,16 @@ EOF
 sysctl --system
 
 # ===== 2. CONTAINERD WITH SystemdCgroup = true (CRITICAL!) =====
+mkdir -p /etc/containerd
 containerd config default > /etc/containerd/config.toml
 sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
+grep -n SystemdCgroup /etc/containerd/config.toml   # VERIFY: sed silently no-ops if the line is absent
 systemctl enable --now containerd && systemctl restart containerd
+stat -fc %T /sys/fs/cgroup                         # must print cgroup2fs (kubelet >= v1.35 refuses cgroup v1)
+containerd --version                               # Kubernetes v1.36+ needs containerd 2.x
 
 # ===== 3. ADD OFFICIAL pkgs.k8s.io v1.37 APT REPO =====
+mkdir -p -m 755 /etc/apt/keyrings
 curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key \
   | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
 echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.37/deb/ /' \
@@ -546,7 +593,7 @@ chown $(id -u):$(id -g) $HOME/.kube/config
 
 # Generate fresh worker join command later:
 kubeadm token create --print-join-command`,
-    deepDive: "`kubelet` defaults to the `systemd` cgroup driver on modern Linux; if `containerd` leaves `SystemdCgroup = false` (cgroupfs), two cgroup managers fight over container memory accounting and static pods crash-loop. `--upload-certs` encrypts control-plane PKI certs into a temporary Secret for 2 hours so secondary CP nodes join cleanly with `--control-plane --certificate-key`.",
+    deepDive: "kubeadm configures the kubelet for the `systemd` cgroup driver; if `containerd` leaves `SystemdCgroup = false` (cgroupfs), two cgroup managers fight over container memory accounting and static pods crash-loop. On containerd 2.x the runc options live under `[plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.runc.options]` — older guides show the 1.x `grpc.v1.cri` path. `--upload-certs` encrypts control-plane PKI certs into a temporary Secret for 2 hours so secondary CP nodes join cleanly with `--control-plane --certificate-key`.",
     traps: "After `kubeadm init`, the control-plane node stays `NotReady` until you install a CNI plugin! And `--pod-network-cidr` must match the CIDR expected by your chosen CNI (e.g. `192.168.0.0/16` for Calico, `10.244.0.0/16` for Flannel).",
     docLabel: "Kubernetes Docs: Creating a cluster with kubeadm",
     docUrl: "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/"
@@ -563,6 +610,8 @@ kubeadm token create --print-join-command`,
 # CSI (Container Storage Interface): Dynamic PV provisioning via StorageClass provisioners
 
 # ===== 2. INSTALL A CNI PLUGIN (Example: Calico Tigera Operator or Flannel) =====
+# v3.29.0 below is only an EXAMPLE — on the exam use exactly the URL/version the task gives you.
+# Need NetworkPolicy enforcement? Flannel alone does NOT enforce it — pick Calico or Cilium.
 k create -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.0/manifests/tigera-operator.yaml
 k create -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.0/manifests/custom-resources.yaml
 # Verify CNI config dropped onto nodes & CoreDNS turns Running:
@@ -617,8 +666,9 @@ k debug -it <pod> -n <ns> --image=busybox:1.36 --target=<container>`,
     domain: "Services & Networking",
     title: "Service, EndpointSlices & CoreDNS Troubleshooting",
     trigger: "Connection refused/timeout to a Service, empty endpoints, or DNS lookup failures inside Pods.",
-    commands: String.raw`# 1. Check Service selector vs Pod labels & EndpointSlices
-k get svc,ep,endpointslices -n <ns>
+    commands: String.raw`# 1. Check Service selector vs Pod labels & EndpointSlices (Endpoints API deprecated since v1.33)
+k get svc -n <ns>
+k get endpointslices -n <ns> -l kubernetes.io/service-name=<svc> -o wide
 k describe svc <svc> -n <ns>
 k get pods -n <ns> --show-labels
 
@@ -635,7 +685,7 @@ wget -qO- --timeout=3 http://<svc>.<ns>:80
 k get pods,svc -n kube-system -l k8s-app=kube-dns
 k logs -n kube-system -l k8s-app=kube-dns
 k get cm coredns -n kube-system -o yaml`,
-    deepDive: "A Service is a virtual IP implemented by `kube-proxy` (`KUBE-SVC` iptables/IPVS chains) or Cilium eBPF. If `k get ep <svc>` is `<none>`, traffic has nowhere to go — 90% of the time either the Service `spec.selector` doesn't match Pod labels, OR the Pod's `readinessProbe` is failing.",
+    deepDive: "A Service is a virtual IP implemented by `kube-proxy` (`KUBE-SVC` iptables chains, or the nftables mode GA since v1.33) or Cilium eBPF. If its EndpointSlices list no ready endpoints, traffic has nowhere to go — 90% of the time either the Service `spec.selector` doesn't match Pod labels, OR the Pod's `readinessProbe` is failing (not-ready Pods stay listed with `ready: false`). Read the symptom: timeout = no ready endpoints/NetworkPolicy/CNI; connection refused = nothing listening on `targetPort`; NXDOMAIN = DNS.",
     traps: "Services expose `port` (cluster-facing) and forward to `targetPort` (container-facing). Mixing them up causes immediate `Connection refused` even when Endpoints are populated!",
     docLabel: "Kubernetes Docs: Debugging Services",
     docUrl: "https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/"
@@ -645,7 +695,7 @@ k get cm coredns -n kube-system -o yaml`,
     cert: "CKA",
     domain: "Services & Networking",
     title: "Gateway API (GatewayClass, Gateway TLS, HTTPRoute Filters & Canary Splits)",
-    trigger: "Configuring modern L7 HTTP/HTTPS routing, header/path rewrite filters, or migrating off retiring ingress-nginx.",
+    trigger: "Configuring modern L7 HTTP/HTTPS routing, header/path rewrite filters, HTTP→HTTPS redirects, or migrating off the retired ingress-nginx.",
     commands: String.raw`# Inspect existing Gateway API resources & status conditions
 k get gatewayclass,gateway,httproute,referencegrant -A
 k describe httproute app-route -n web
@@ -704,8 +754,28 @@ spec:
       weight: 80
     - name: api-v2
       port: 80
-      weight: 20`,
-    deepDive: "Gateway API replaces vendor-specific Ingress annotations with a portable, role-separated API (and matters beyond CKA as community `ingress-nginx` moves toward retirement). Cross-namespace `backendRefs` or `certificateRefs` require an explicit `ReferenceGrant` in the target namespace.",
+      weight: 20
+---
+# HTTP -> HTTPS redirect: a redirect-only route on the 'http' listener
+# (then add 'sectionName: https' to app-route's parentRefs so it serves HTTPS only)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: http-to-https
+  namespace: web
+spec:
+  parentRefs:
+  - name: prod-gateway
+    sectionName: http
+  hostnames:
+  - "app.example.com"
+  rules:
+  - filters:
+    - type: RequestRedirect
+      requestRedirect:
+        scheme: https
+        statusCode: 301`,
+    deepDive: "Gateway API replaces vendor-specific Ingress annotations with a portable, role-separated API (and matters beyond CKA now that community `ingress-nginx` was retired in March 2026). Migration map: `ingressClassName` → `gatewayClassName`, `tls.secretName` → listener `certificateRefs`, `host` → `hostnames`, Prefix/Exact → PathPrefix/Exact, rewrite annotations → `URLRewrite`. Cross-namespace `backendRefs` or `certificateRefs` require an explicit `ReferenceGrant` in the target namespace.",
     traps: "Always check `k describe httproute` for `Accepted: True` and `ResolvedRefs: True`. Common mistakes: wrong `gatewayClassName`, mismatched `hostnames` between Gateway listener and HTTPRoute, or missing `allowedRoutes.namespaces.from: All` for routes in other namespaces.",
     docLabel: "Kubernetes Gateway API Docs (Exam Allowed)",
     docUrl: "https://gateway-api.sigs.k8s.io/guides/"
@@ -812,7 +882,7 @@ helm template myrel ./my-chart -f custom-values.yaml > rendered.yaml
 kubectl kustomize overlays/prod    # preview rendered YAML
 kubectl apply -k overlays/prod     # apply overlay`,
     deepDive: "Helm packages versioned charts and stores release history in Secrets (`sh.helm.release.v1.*`). Kustomize avoids templating entirely — it takes valid base YAML and layers declarative transformers (`namespace`, `namePrefix`, `images`, `patches`) cleanly.",
-    traps: "Helm releases are namespace-scoped: `helm list` without `-n <ns>` or `-A` only shows releases in `default`! For Kustomize, `-k` takes a DIRECTORY containing `kustomization.yaml`, not an individual file.",
+    traps: "Helm releases are namespace-scoped: `helm list` without `-n <ns>` or `-A` only shows releases in `default`! For Kustomize, `-k` takes a DIRECTORY containing `kustomization.yaml`, not an individual file. Run `helm version` first: Helm 4 renamed `--atomic` → `--rollback-on-failure` and `--force` → `--force-replace` (old names still warn), and `helm template` leaves out a chart's `crds/` folder unless you pass `--include-crds`.",
     docLabel: "Helm Official Docs (Exam Allowed)",
     docUrl: "https://helm.sh/docs/intro/using_helm/"
   },
@@ -889,11 +959,11 @@ ETCDCTL_API=3 etcdctl snapshot save /opt/etcd-backup.db \
   --cert=/etc/kubernetes/pki/etcd/server.crt \
   --key=/etc/kubernetes/pki/etcd/server.key
 
-ETCDCTL_API=3 etcdutl snapshot status /opt/etcd-backup.db --write-out=table
-# (or: ETCDCTL_API=3 etcdctl snapshot status /opt/etcd-backup.db -w table)
+which etcdutl etcdctl                         # etcd v3.6+: ONLY etcdutl can restore / show status
+etcdutl snapshot status /opt/etcd-backup.db --write-out=table
 
-# 3. Restore snapshot to a NEW clean data-dir
-ETCDCTL_API=3 etcdutl snapshot restore /opt/etcd-backup.db \
+# 3. Restore snapshot to a NEW clean data-dir (etcdutl works offline: no endpoint or certs)
+etcdutl snapshot restore /opt/etcd-backup.db \
   --data-dir=/var/lib/etcd-restored
 
 # 4. Point /etc/kubernetes/manifests/etcd.yaml hostPath 'etcd-data' to /var/lib/etcd-restored
@@ -902,7 +972,7 @@ ETCDCTL_API=3 etcdutl snapshot restore /opt/etcd-backup.db \
 crictl ps | grep etcd
 k get pods -A`,
     deepDive: "Note: `etcd` backup/restore is no longer a formally named CKA competency after the Feb 2025 update, but it takes 10 minutes to master, candidates still encounter it, and it is core production DR knowledge. Restoring to a fresh `--data-dir` avoids WAL corruption and triggers kubelet to restart etcd automatically.",
-    traps: "In newer etcd (v3.5+), `etcdutl` handles `snapshot restore/status`, while `etcdctl snapshot save` connects to the live endpoint. Check `which etcdutl etcdctl` on the node, and remember to edit `volumes[].hostPath.path` in `etcd.yaml`.",
+    traps: "etcd v3.6 (used by current Kubernetes) REMOVED `etcdctl snapshot restore` and `etcdctl snapshot status` — use `etcdutl`, which reads files offline (the `ETCDCTL_API` variable doesn't apply to it). `etcdctl snapshot save` still connects to the live endpoint with certs. Check `which etcdutl etcdctl` on the node, and remember to edit `volumes[].hostPath.path` in `etcd.yaml`.",
     docLabel: "Kubernetes Docs: Operating etcd",
     docUrl: "https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/"
   },
@@ -973,7 +1043,12 @@ cat /etc/kubernetes/kubelet.conf
 # 4. Check host resources & swap
 df -h && free -h && swapon --show
 
-# 5. If control-plane API server is down, use crictl directly!
+# 5. Recent-release node checks (v1.35+)
+stat -fc %T /sys/fs/cgroup                    # must be cgroup2fs: kubelet refuses cgroup v1 by default
+containerd --version                          # Kubernetes v1.36+ needs containerd 2.x
+grep -n -E 'SystemdCgroup|disabled_plugins' /etc/containerd/config.toml   # 'cri' must not be disabled
+
+# 6. If control-plane API server is down, use crictl directly!
 crictl ps -a
 crictl logs --tail=50 <apiserver-container-id>
 ls -la /etc/kubernetes/manifests/`,
@@ -1116,7 +1191,7 @@ k annotate sc fast-ssd storageclass.kubernetes.io/is-default-class="true" --over
 # Expand a PVC (requires allowVolumeExpansion: true on StorageClass)
 k patch pvc app-data -p '{"spec":{"resources":{"requests":{"storage":"5Gi"}}}}'`,
     deepDive: "Dynamic provisioning lets a `StorageClass` CSI provisioner auto-create a PV when a PVC is requested. `reclaimPolicy: Retain` preserves data (PV enters `Released` state after PVC deletion and requires clearing `spec.claimRef` before reuse), whereas `Delete` destroys the backing disk.",
-    traps: "Having TWO StorageClasses annotated `is-default-class=true` causes Kubernetes to reject PVCs that omit `storageClassName`! Always unset the old default first.",
+    traps: "With TWO StorageClasses annotated `is-default-class=true`, Kubernetes silently uses the MOST RECENTLY CREATED one for PVCs that omit `storageClassName` — PVCs are not rejected, but behaviour gets unpredictable. Always unset the old default (`is-default-class=\"false\"`) so exactly one remains.",
     docLabel: "Kubernetes Docs: Persistent Volumes",
     docUrl: "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"
   },
@@ -1283,19 +1358,20 @@ spec:
 head -c 32 /dev/urandom | base64
 
 # 2. Create /etc/kubernetes/enc/enc.yaml (FIRST provider encrypts new writes!)
-# NOTE: K8s docs mark 'aescbc' as NOT recommended for new setups (padding oracle risk).
-# Prefer kms (v2), secretbox (XSalsa20+Poly1305), or aesgcm (rotate keys before 200k writes)!
+# Provider ranking per K8s docs: kms v2 (strongest) > secretbox (XSalsa20+Poly1305) >
+# aesgcm (ONLY with automated key rotation; keys must rotate every 200k writes) > aescbc (weak: padding oracle).
+# On the exam, use exactly the provider the task names!
 apiVersion: apiserver.config.k8s.io/v1
 kind: EncryptionConfiguration
 resources:
   - resources:
       - secrets
     providers:
-      - secretbox:          # recommended local provider (or aesgcm / kms v2)
+      - secretbox:          # strongest local static-key provider
           keys:
             - name: key1
               secret: <BASE64_32BYTE_KEY>
-      # Alternative: aesgcm (fast AEAD, rotate keys regularly) or kms (apiVersion: v2, external KMS)
+      # Alternatives: kms (apiVersion: v2, external KMS) or aesgcm (needs automated key rotation)
       # - aesgcm:
       #     keys: [{ name: key1, secret: <BASE64_32BYTE_KEY> }]
       # - kms:
@@ -1318,7 +1394,7 @@ ETCDCTL_API=3 etcdctl get /registry/secrets/default/my-secret \
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
   --cert=/etc/kubernetes/pki/etcd/server.crt \
   --key=/etc/kubernetes/pki/etcd/server.key | hexdump -C`,
-    deepDive: "`kube-apiserver` encrypts Secret objects right before writing to etcd and decrypts on GET. **Provider trade-offs:** `kms` v2 is strongest (envelope encryption backed by external HSM/cloud KMS); `secretbox` is strongest local static-key option; `aesgcm` is fast authenticated encryption requiring key rotation; `aescbc` is discouraged by K8s docs unless an exam prompt explicitly asks for it.",
+    deepDive: "`kube-apiserver` encrypts Secret objects right before writing to etcd and decrypts on GET. **Provider trade-offs:** `kms` v2 is strongest (envelope encryption backed by external HSM/cloud KMS); `secretbox` is strongest local static-key option; `aesgcm` is fast, but the docs advise against it unless an automated key rotation scheme exists; `aescbc` is weak (padding oracle) — use it only when a task explicitly asks for it.",
     traps: "Putting `identity: {}` FIRST disables encryption for all new writes! Always back up `kube-apiserver.yaml` outside `/etc/kubernetes/manifests/` and add BOTH `volume` and `volumeMount`.",
     docLabel: "Kubernetes Docs: Encrypting Confidential Data at Rest",
     docUrl: "https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/"
@@ -1459,8 +1535,10 @@ trivy image --help
 # 1. List EVERY pod + both containers AND initContainers in namespace 'prod'
 k get pods -n prod -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.containers[*].image}{" "}{.spec.initContainers[*].image}{"\n"}{end}'
 
-# 2. Scan image for CRITICAL/HIGH CVEs (exit-code 1 if found — great for scripting!)
-trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 --quiet nginx:1.25
+# 2. Scan image for CRITICAL CVEs (exit-code 1 if found — great for scripting!)
+trivy image --severity CRITICAL --exit-code 1 --quiet nginx:1.25
+#    add --ignore-unfixed ONLY if the task says "fixable" (it hides unfixed CVEs);
+#    in an offline environment, check 'trivy image --help' for --skip-db-update
 
 # 3. Generate & scan SBOMs in SPDX or CycloneDX JSON format
 trivy image --format spdx-json -o /tmp/app-sbom.spdx.json alpine:3.20
@@ -1621,9 +1699,20 @@ kube-bench run --targets etcd
 #   protectKernelDefaults: true
 
 # 2. Verify Kubernetes binary cryptographic integrity via SHA512
-sha512sum /usr/bin/kubelet`,
+sha512sum /usr/bin/kubelet
+sha512sum /proc/$(pgrep -o kube-apiserver)/root/usr/local/bin/kube-apiserver   # binary inside a running static pod
+
+# 3. Disable anonymous API access WITHOUT breaking probes (stable since v1.34)
+#    /etc/kubernetes/auth/authn.yaml   (apiVersion v1beta1 on older clusters)
+#    apiVersion: apiserver.config.k8s.io/v1
+#    kind: AuthenticationConfiguration
+#    anonymous:
+#      enabled: true
+#      conditions: [{ path: /livez }, { path: /readyz }, { path: /healthz }]
+#    -> REMOVE --anonymous-auth, ADD --authentication-config=/etc/kubernetes/auth/authn.yaml
+#       plus a volume + volumeMount for /etc/kubernetes/auth (readOnly)`,
     deepDive: "CIS Kubernetes Benchmark codifies hardening baselines for every control-plane and worker daemon. `kube-bench` inspects live process flags, config files, and file permissions (`chmod 600 /etc/kubernetes/manifests/*.yaml`) and prints exact remediation text for every `[FAIL]`.",
-    traps: "MAJOR KUBEADM TRAP: Setting `--anonymous-auth=false` on `kube-apiserver` in a standard `kubeadm` cluster causes `kubelet`'s own unauthenticated `/livez` and `/readyz` HTTP probes to receive `401 Unauthorized`, putting `kube-apiserver` into an endless restart loop! Only disable anonymous auth on apiserver if probes are also updated or explicitly instructed (always disable anonymous auth on `kubelet`, however, via `authentication.anonymous.enabled: false`!).",
+    traps: "MAJOR KUBEADM TRAP: Setting `--anonymous-auth=false` on `kube-apiserver` in a standard `kubeadm` cluster causes `kubelet`'s own unauthenticated `/livez` and `/readyz` HTTP probes to receive `401 Unauthorized`, putting `kube-apiserver` into an endless restart loop! Only disable anonymous auth on apiserver if probes are also updated or explicitly instructed (always disable anonymous auth on `kubelet`, however, via `authentication.anonymous.enabled: false`!). The modern fix is step 3: an `AuthenticationConfiguration` whose `anonymous.conditions` allow only the health endpoints — and you can't combine it with the `--anonymous-auth` flag.",
     docLabel: "Aqua Security: kube-bench Docs",
     docUrl: "https://aquasecurity.github.io/kube-bench/"
   },

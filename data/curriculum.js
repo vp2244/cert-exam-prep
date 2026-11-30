@@ -104,7 +104,7 @@ window.EXAM_DATA.weeks = [
         title: "Tue: Firewalls (nftables/iptables/ufw/firewalld), NAT & Reverse Proxy (nginx/HAProxy)",
         detail: "Configure packet filtering, port redirection/masquerading (`8888 -> 80`), and nginx/HAProxy load balancing — ALWAYS keeping LFCS ports 8080, 4505, 4506 open!",
         commands: "ss -tulpn; ufw allow 22/tcp 8080/tcp 4505/tcp 4506/tcp; nft list ruleset; iptables -t nat -A PREROUTING -p tcp --dport 8888 -j REDIRECT --to-port 80; nginx -t; haproxy -c -f /etc/haproxy/haproxy.cfg",
-        context: "**CRITICAL LFCS EXAM RULE:** Never block incoming TCP ports `8080`, `4505`, or `4506`, and never redirect port `8080` — the exam platform uses them for proctoring/SaltStack! Practice redirects on a safe port like `8888`.",
+        context: "**CRITICAL LFCS EXAM RULE:** Never block incoming TCP ports `8080`, `4505`, or `4506` (official instruction, which also covers default firewall config files), and never redirect port `8080`. The instructions don't say why — 4505/4506 are SaltStack's default ports, so the exam harness likely relies on them. Practice redirects on a safe port like `8888`, and remember a `prerouting` redirect never applies to connections made from the host itself.",
         verify: "Configure NAT/port redirect (`8888 -> 80`) and an nginx/HAProxy reverse proxy while preserving ports 8080/4505/4506."
       },
       {
@@ -183,7 +183,7 @@ window.EXAM_DATA.weeks = [
         title: "Tue: Pods, multi-container patterns (init & native sidecar) & ReplicaSets",
         detail: "Build single and multi-container pods sharing an `emptyDir` volume (log shipper sidecar, initContainer setup).",
         commands: "k run web --image=nginx:1.27 --dry-run=client -o yaml > pod.yaml; k logs <pod> -c <container> --previous; k exec -it <pod> -c <container> -- sh",
-        context: "Containers in the same Pod share Linux `net` and `ipc` namespaces (`localhost` + Pod IP), while keeping separate `mnt`/`pid` namespaces unless `shareProcessNamespace: true` is set. Always put `--dry-run=client -o yaml` BEFORE `--`!",
+        context: "Containers in the same Pod share Linux `net`, `ipc` and `uts` namespaces (`localhost`, Pod IP and hostname), while keeping separate `mnt`/`pid` namespaces unless `shareProcessNamespace: true` is set. Native sidecars (GA since v1.33) are `initContainers` with `restartPolicy: Always`. Always put `--dry-run=client -o yaml` BEFORE `--`!",
         verify: "Deploy a Pod with an initContainer seeding a file into `emptyDir` and a sidecar container tailing it."
       },
       {
@@ -202,8 +202,8 @@ window.EXAM_DATA.weeks = [
         domain: "Services & Networking",
         title: "Thu: Services (ClusterIP/NodePort/Headless) & EndpointSlices",
         detail: "Expose workloads, map `port` vs `targetPort` vs `nodePort`, inspect `KUBE-SVC` iptables rules, and diagnose empty EndpointSlices.",
-        commands: "k expose deploy web --port=80 --target-port=8080 --type=NodePort; k get ep,endpointslices; k get pods --show-labels",
-        context: "`kube-proxy` watches Services & EndpointSlices to program `KUBE-SVC` / `KUBE-SEP` NAT chains on every node (or Cilium eBPF maps). A Service only populates endpoints for Pods that match its selector AND pass `readinessProbe`.",
+        commands: "k expose deploy web --port=80 --target-port=8080 --type=NodePort; k get endpointslices -l kubernetes.io/service-name=web -o wide; k get pods --show-labels",
+        context: "`kube-proxy` watches Services & EndpointSlices to program `KUBE-SVC` / `KUBE-SEP` NAT chains on every node (or nftables / Cilium eBPF maps). A Service only sends traffic to Pods that match its selector AND pass `readinessProbe` — not-ready Pods stay in the EndpointSlice with `ready: false`. The legacy Endpoints API is deprecated since v1.33, so prefer EndpointSlices.",
         verify: "Create ClusterIP and NodePort services, intentionally mismatch a label, diagnose empty endpoints, and fix."
       },
       {
@@ -282,7 +282,7 @@ window.EXAM_DATA.weeks = [
         title: "Thu: DaemonSets, Static Pods, StatefulSets & PodDisruptionBudgets",
         detail: "Deploy node-wide DaemonSets, create Static Pods via kubelet's `staticPodPath`, configure StatefulSets with headless Services, and set PDBs.",
         commands: "k get ds,sts,pdb -A; grep staticPodPath /var/lib/kubelet/config.yaml; k explain pdb.spec",
-        context: "StatefulSets provide stable ordinal identities (`app-0`, `app-1`), predictable DNS (`app-0.svc.ns.svc.cluster.local`), and dedicated per-pod PVCs via `volumeClaimTemplates`. PDBs guard availability during `kubectl drain`.",
+        context: "StatefulSets provide stable ordinal identities (`app-0`, `app-1`), predictable DNS (`<pod>.<headless-svc>.<ns>.svc.cluster.local`, e.g. `web-0.web.prod.svc.cluster.local`), and dedicated per-pod PVCs via `volumeClaimTemplates`. PDBs guard availability during `kubectl drain`.",
         verify: "Create a Static Pod on a worker node and verify its mirror Pod appears in the API server."
       },
       {
@@ -341,7 +341,7 @@ window.EXAM_DATA.weeks = [
         title: "Tue: Complete Ingress YAML & Gateway API (TLS Listeners, Filters, Canary Splits)",
         detail: "Write full Ingress manifests AND Gateway API `Gateway` (HTTP + HTTPS TLS listeners) + `HTTPRoute` (RequestHeaderModifier/URLRewrite filters, weights, ReferenceGrant).",
         commands: "k get ingressclass,ing -A; k get gatewayclass,gateway,httproute,referencegrant -A; k describe httproute <name>",
-        context: "**Major 2025/2026 CKA & Ecosystem Shift:** Community `ingress-nginx` is heading toward retirement, making **Gateway API** critical both for CKA and real production work. Always verify `Accepted: True` and `ResolvedRefs: True` in `k describe httproute`.",
+        context: "**Major 2025/2026 CKA & Ecosystem Shift:** Community `ingress-nginx` was retired in March 2026 (no more releases or security fixes), making **Gateway API** critical both for CKA and real production work — while Ingress resources remain an explicit CKA competency. Always verify `Accepted: True` and `ResolvedRefs: True` in `k describe httproute`.",
         verify: "Configure a Gateway with HTTPS TLS listener + HTTPRoute with path/header filter and canary weights."
       },
       {
@@ -409,8 +409,8 @@ window.EXAM_DATA.weeks = [
         domain: "Cluster Architecture",
         title: "Mon: kubeadm init/join from scratch, node prep, HA control plane & PKI map",
         detail: "Prepare Linux nodes (`overlay`/`br_netfilter`, `sysctl`, `containerd SystemdCgroup`, `pkgs.k8s.io` v1.37), run `kubeadm init` (incl. HA `--control-plane-endpoint` + `--upload-certs`), and inspect PKI certs.",
-        commands: "modprobe overlay br_netfilter; sysctl --system; kubeadm init --control-plane-endpoint=lb:6443 --upload-certs --pod-network-cidr=192.168.0.0/16; kubeadm certs check-expiration",
-        context: "Forgetting `SystemdCgroup = true` in `/etc/containerd/config.toml` causes kubelet/containerd cgroup driver mismatches and flapping pods! Understand which CA (`ca.crt`, `etcd/ca.crt`, `front-proxy-ca.crt`) signs which component cert.",
+        commands: "modprobe -a overlay br_netfilter; sysctl --system; stat -fc %T /sys/fs/cgroup; grep -n SystemdCgroup /etc/containerd/config.toml; kubeadm init --control-plane-endpoint=lb:6443 --upload-certs --pod-network-cidr=192.168.0.0/16; kubeadm certs check-expiration",
+        context: "Forgetting `SystemdCgroup = true` in `/etc/containerd/config.toml` causes kubelet/containerd cgroup driver mismatches and flapping pods — and a `sed` silently does nothing if the line is missing, so `grep` it. Since v1.35 the kubelet refuses cgroup v1 by default (`stat -fc %T /sys/fs/cgroup` must print `cgroup2fs`), and v1.36+ needs containerd 2.x. Note `modprobe` needs `-a` to load several modules at once. Understand which CA (`ca.crt`, `etcd/ca.crt`, `front-proxy-ca.crt`) signs which component cert.",
         verify: "Walk through full node prep + `kubeadm init` + CNI install + `kubeadm token create --print-join-command`."
       },
       {
@@ -566,9 +566,9 @@ window.EXAM_DATA.weeks = [
         cert: "CKS",
         domain: "Minimize Microservice Vulnerabilities",
         title: "Mon: Encrypting Secrets at rest (`kms` v2, `secretbox`, `aesgcm` vs `aescbc`)",
-        detail: "Create `EncryptionConfiguration` using modern providers (`secretbox` / `aesgcm` / `kms` v2 — note `aescbc` is discouraged by K8s docs!), mount into apiserver, and re-encrypt existing secrets.",
-        commands: "head -c 32 /dev/urandom | base64; k get secrets -A -o json | k replace -f -; ETCDCTL_API=3 etcdctl get /registry/secrets/default/mysecret | hexdump -C",
-        context: "Kubernetes docs mark `aescbc` as **not recommended** for new deployments (vulnerable to padding oracle attacks) — prefer `kms` (v2), `secretbox`, or `aesgcm` (unless an exam prompt specifically requests `aescbc`). First provider encrypts new writes; `identity: {}` goes LAST as read fallback.",
+        detail: "Create `EncryptionConfiguration` using recommended providers (`kms` v2 or `secretbox`; `aesgcm` only with automated key rotation; `aescbc` is weak), mount into apiserver, and re-encrypt existing secrets.",
+        commands: "head -c 32 /dev/urandom | base64; k get secrets -A -o json | k replace -f -; ETCDCTL_API=3 etcdctl get /registry/secrets/default/mysecret --endpoints=https://127.0.0.1:2379 --cacert=... --cert=... --key=... | hexdump -C",
+        context: "Kubernetes docs rank `kms` v2 strongest, call `aescbc` weak (padding oracle attacks), and say `aesgcm` is not recommended unless an automated key rotation scheme is in place (keys must rotate every 200,000 writes). Locally, prefer `secretbox` — but on the exam use exactly the provider the task names. First provider encrypts new writes; `identity: {}` goes LAST as read fallback.",
         verify: "Prove a secret in etcd starts with `k8s:enc:secretbox:v1:` (or `aesgcm`/`aescbc`) instead of plaintext."
       },
       {
@@ -763,10 +763,10 @@ window.EXAM_DATA.weeks = [
         id: "w10d5",
         cert: "CKA",
         domain: "Services & Networking",
-        title: "Fri: Gateway API production deep dive (beyond retiring ingress-nginx)",
+        title: "Fri: Gateway API production deep dive (after the ingress-nginx retirement)",
         detail: "Practice TLS termination, cross-namespace `ReferenceGrant`, header/path rewrite filters, and canary traffic splits in Gateway API.",
         commands: "k get gatewayclass,gateway,httproute,referencegrant -A",
-        context: "With community `ingress-nginx` heading toward retirement, deep Gateway API fluency future-proofs both your exam score and production architecture.",
+        context: "With community `ingress-nginx` retired since March 2026, deep Gateway API fluency future-proofs both your exam score and production architecture. Try `ingress2gateway` (kubernetes-sigs) to convert real Ingress objects, and add an HTTP→HTTPS `RequestRedirect` route.",
         verify: "Route HTTPS traffic with a `Gateway` TLS listener + `HTTPRoute` rewrite filter + weighted canary split."
       },
       {

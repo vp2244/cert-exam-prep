@@ -12,7 +12,7 @@ window.EXAM_DATA.blueprints = [
     validity: "2 years",
     prereqs: "None (Recommended Checkpoint #1 — sit right after Week 2–3 before starting CKA)",
     allowedResources: [
-      { label: "Local man pages & /usr/share/doc ONLY", url: "https://man7.org/linux/man-pages/", note: "NO external browser docs or internet cheatsheets allowed in LFCS — rely on local man, man -k, --help, and /usr/share/doc" },
+      { label: "Local man pages, /usr/share docs & distro packages", url: "https://man7.org/linux/man-pages/", note: "NO web browsing or internet cheatsheets in LFCS — rely on man, man -k, --help, and /usr/share. You MAY install packages from the distribution (e.g. a missing tool or its docs package)." },
       { label: "Official LF Allowed Resources Policy", url: "https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed", note: "Check exact current exam rules before test day" }
     ],
     domains: [
@@ -79,7 +79,12 @@ window.EXAM_DATA.blueprints = [
       "CRITICAL EXAM HAZARD: Official LFCS instructions explicitly warn — DO NOT block incoming TCP ports 8080, 4505, or 4506! Always allow 8080/tcp, 4505/tcp, and 4506/tcp before enabling any firewall, and never redirect port 8080.",
       "Task Host Workflow: You land on `base` (NEVER reboot `base`!). For each task, run the `ssh <host>` command in the task infobox, solve the task, and run `exit` back to `base` before moving on — never SSH from one task host to another.",
       "Always verify persistence across reboot: test `/etc/fstab` with `findmnt --verify && mount -a`, put sysctl params in `/etc/sysctl.d/*.conf` + `sysctl --system`, and validate SSH with `sshd -t` before reloading.",
-      "Use `lvextend -r -L +2G /dev/vg/lv` (`-r` resizes ext4 or xfs automatically) and `visudo -f /etc/sudoers.d/<name>` so syntax mistakes never lock you out."
+      "Use `lvextend -r -L +2G /dev/vg/lv` (`-r` resizes ext4 or xfs automatically) and `visudo -f /etc/sudoers.d/<name>` so syntax mistakes never lock you out.",
+      "NEVER stop or tamper with the `certerminal` process — the official instructions say it ENDS your exam session. In \"kill the process\" tasks, kill exact PIDs, never broad `pkill`/`killall` patterns.",
+      "Use `sudo -i` for root on any host. Task hosts include vim, nano, emacs, git and sudo; the `base` host has none of them. Nested SSH is not supported — `exit` to `base` first.",
+      "Keyboard rules: Ctrl+Alt+W instead of Ctrl+W, Ctrl+Shift+C / Ctrl+Shift+V to copy/paste in the terminal, and the INSERT key is prohibited (type `i` in vim).",
+      "Expect 17–20 tasks in 120 minutes (~6–7 min each). \"Installing services may require changing system security policies\" — if a new service won't start, check SELinux/AppArmor and the firewall first.",
+      "Each registration includes one free retake, and the score report arrives by email within 24 hours."
     ]
   },
   {
@@ -93,7 +98,7 @@ window.EXAM_DATA.blueprints = [
     validity: "2 years",
     prereqs: "Strong Linux CLI & networking fundamentals (Checkpoint #2 — sit right after Week 6; required prerequisite for CKS)",
     allowedResources: [
-      { label: "Kubernetes Official Docs & kubectl Quick Reference", url: "https://kubernetes.io/docs/reference/kubectl/quick-reference/", note: "Primary allowed exam reference inside the PSI VM browser (includes official kubectl Cheat Sheet!)" },
+      { label: "Kubernetes Official Docs & kubectl Quick Reference", url: "https://kubernetes.io/docs/reference/kubectl/quick-reference/", note: "Primary allowed reference in the exam browser (Firefox). kubernetes.io search is allowed, but you must NOT open external search results. Each task's Quick Reference box may also link tool docs." },
       { label: "Kubernetes Blog", url: "https://kubernetes.io/blog/", note: "Permitted inside PSI VM browser" },
       { label: "Helm Official Docs", url: "https://helm.sh/docs/", note: "Allowed in CKA for Helm install/upgrade/template/rollback tasks" },
       { label: "Kubernetes Gateway API Docs", url: "https://gateway-api.sigs.k8s.io/", note: "Allowed in CKA for GatewayClass, Gateway, HTTPRoute, TLS & filters" },
@@ -157,7 +162,9 @@ window.EXAM_DATA.blueprints = [
       "Task Host Workflow: Each exam task runs on its own dedicated host. Always run the exact `ssh <host>` command from the task infobox (and any `kubectl config use-context` if specified), solve the task, and run `exit` back to `base` before starting the next task. Never SSH directly between task hosts or reboot `base`.",
       "On every task host, `alias k=kubectl` and bash completion are ALREADY configured! Note that personal shell exports (`$do`) or `~/.vimrc` edits do NOT carry over to other task hosts — keep `~/.vimrc` minimal if you even need it, or type `--dry-run=client -o yaml` fast.",
       "Use `kubectl explain <resource>.<field> --recursive` right in the terminal instead of losing minutes hunting through browser tabs.",
-      "Standard exam registrations include 2 Killer.sh simulator sessions (note: `-SINGLE` registrations do NOT include Killer.sh). Flag any task taking >7 minutes and return after banking easier points."
+      "Standard exam registrations include 2 Killer.sh simulator sessions (note: `-SINGLE` registrations do NOT include Killer.sh). Flag any task taking >7 minutes and return after banking easier points.",
+      "Keyboard rules: Ctrl+Alt+W instead of Ctrl+W, Ctrl+Shift+C / Ctrl+Shift+V in the terminal, and no INSERT key in vim (type `i`). The exam browser is Firefox — Ctrl+F finds in page.",
+      "One free retake is included, and results arrive by email within 24 hours — book CKS only after your CKA pass is confirmed."
     ]
   },
   {
@@ -171,7 +178,7 @@ window.EXAM_DATA.blueprints = [
     validity: "2 years",
     prereqs: "Active CKA certification is STRICTLY REQUIRED before sitting CKS (Checkpoint #3 — sit after Week 9–10)",
     allowedResources: [
-      { label: "Kubernetes Official Docs & kubectl Quick Reference", url: "https://kubernetes.io/docs/reference/kubectl/quick-reference/", note: "Primary allowed exam reference inside the PSI VM browser" },
+      { label: "Kubernetes Official Docs & kubectl Quick Reference", url: "https://kubernetes.io/docs/reference/kubectl/quick-reference/", note: "Primary allowed reference in the exam browser (Firefox). Search is allowed, but never open external search results. The AppArmor & seccomp tutorials here are allowed (AppArmor's own docs are not)." },
       { label: "Kubernetes Blog", url: "https://kubernetes.io/blog/", note: "Permitted inside PSI VM browser" },
       { label: "Falco Official Docs", url: "https://falco.org/docs/", note: "Allowed in CKS for Falco rules, override: syntax, macros, and fields" },
       { label: "Cilium & Istio Official Docs", url: "https://docs.cilium.io/", note: "Both docs.cilium.io (CiliumNetworkPolicy & encryption) and istio.io/latest/docs are allowed" },
@@ -185,7 +192,7 @@ window.EXAM_DATA.blueprints = [
         topics: [
           "Enforce Pod Security Standards (PSS) via namespace Pod Security Admission labels (enforce/audit/warn: restricted/baseline)",
           "Harden container securityContext (runAsNonRoot, readOnlyRootFilesystem, allowPrivilegeEscalation: false, drop ALL caps)",
-          "Encrypt Kubernetes Secrets at rest in etcd (EncryptionConfiguration: kms v2, secretbox, aesgcm; aescbc not recommended for new setups)",
+          "Encrypt Kubernetes Secrets at rest in etcd (EncryptionConfiguration: kms v2 strongest, secretbox; aesgcm only with automated key rotation; aescbc weak — but use whatever provider the task names)",
           "Use RuntimeClass & OS-level sandboxing (gVisor runsc / Kata Containers) for untrusted workloads",
           "Implement Pod-to-Pod encryption via Cilium eBPF (WireGuard/IPsec) and Istio PeerAuthentication (security.istio.io/v1, STRICT mTLS)",
           "Enforce policy guardrails with ValidatingAdmissionPolicy (CEL) and OPA Gatekeeper"
@@ -249,8 +256,10 @@ window.EXAM_DATA.blueprints = [
     examTips: [
       "Task Host Workflow: Always `ssh <host>` per the task infobox and `exit` back to `base` between tasks. Remember `k` + completion are preconfigured, while custom `.vimrc` or `$do` do not persist across hosts.",
       "ALWAYS back up `/etc/kubernetes/manifests/kube-apiserver.yaml` to `/root/backup/` (OUTSIDE `/etc/kubernetes/manifests/`!) BEFORE editing. Remember BOTH the `volume` AND `volumeMount` when referencing new host files.",
-      "Watch out for the `--anonymous-auth=false` trap on `kubeadm` clusters: kubelet's `/livez` and `/readyz` probes hit the API server unauthenticated and get HTTP 401 if you flip anonymous auth off without adjusting probe auth!",
-      "If `kube-apiserver` fails to start, debug directly with `crictl ps -a | grep kube-apiserver`, `crictl logs <cid>`, and `journalctl -u kubelet -n 50`."
+      "Watch out for the `--anonymous-auth=false` trap on `kubeadm` clusters: kubelet's `/livez` and `/readyz` probes hit the API server unauthenticated and get HTTP 401 if you flip anonymous auth off without adjusting probe auth! Modern fix (stable since v1.34): an `AuthenticationConfiguration` with `anonymous.conditions` limited to `/livez`, `/readyz`, `/healthz` (and drop the `--anonymous-auth` flag).",
+      "If `kube-apiserver` fails to start, debug directly with `crictl ps -a | grep kube-apiserver`, `crictl logs <cid>`, and `journalctl -u kubelet -n 50`.",
+      "CKS task hosts include `kubectl` with the `k` alias + completion, `yq`, `curl`, `wget`, and `man` (the `base` host has none). `yq -p json` turns one-line audit-log events into readable YAML. Expect 15–20 tasks in 120 minutes.",
+      "CARE program: a CKS earned or renewed on or after 18 June 2026 extends your CKA expiry to match the CKS — passing CKS after CKA puts both on one 2-year clock."
     ]
   }
 ];
@@ -301,7 +310,7 @@ k create token auditor -n dev --duration=10m
 # Job, CronJob ($do BEFORE -- !), Ingress, HPA
 k create job calc --image=busybox $do -- sh -c "echo done" > job.yaml
 k create cronjob nightly --image=busybox --schedule="0 2 * * *" $do -- date > cj.yaml
-k create ing web --rule="app.local/api=api-svc:80,tls=web-tls" --class=nginx $do > ing.yaml
+k create ing web --rule="app.local/api*=api-svc:80,tls=web-tls" --class=nginx $do > ing.yaml   # trailing * = pathType Prefix
 k autoscale deploy api --cpu-percent=60 --min=2 --max=6 $do > hpa.yaml`
   },
   {
@@ -422,8 +431,8 @@ window.EXAM_DATA.deepInternals = [
     title: "How Linux Kernel Primitives Power Kubernetes (Namespaces, cgroups v2 & KUBE-SVC)",
     summary: "Containers are not VMs — they are regular Linux processes isolated by kernel namespaces, throttled/limited by cgroups v2, and routed by netfilter/iptables or eBPF.",
     diagram: String.raw`1. Linux Namespaces  ──►  Pods & Containers
-   • net & ipc namespaces: SHARED by all containers in a Pod (same IP & localhost)
-   • mnt, pid, uts namespaces: ISOLATED per container (unless shareProcessNamespace: true)
+   • net, ipc & uts namespaces: SHARED by all containers in a Pod (same IP, localhost & hostname)
+   • mnt & pid namespaces: ISOLATED per container (pid is shared if shareProcessNamespace: true)
    • Inspect on worker node: lsns, ip netns, crictl inspect <cid>
 
 2. Linux cgroups v2  ──►  Requests, Limits & QoS Classes
@@ -498,9 +507,10 @@ ETCDCTL_API=3 etcdctl member list --endpoints=https://127.0.0.1:2379 \
      helm repo add cilium https://helm.cilium.io
      helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
 
-3. Gateway API vs ingress-nginx Retirement:
-   • Community ingress-nginx is heading toward retirement in favor of Gateway API
-     (Envoy Gateway, Cilium Gateway, NGINX Gateway Fabric).
+3. Gateway API After the ingress-nginx Retirement:
+   • Community ingress-nginx was RETIRED in March 2026 (no more releases or security
+     fixes). Gateway API implementations replace it (Envoy Gateway, Cilium Gateway,
+     NGINX Gateway Fabric). Ingress itself is still on the CKA curriculum!
    • Master GatewayClass + Gateway (TLS listeners) + HTTPRoute (filters, headers, canary
      weights) + ReferenceGrant — it pays off BOTH on CKA and in production architecture.`,
     takeaway: "Treat Killer.sh (included in standard registrations; NOT included in `-SINGLE` registrations) as your final dress rehearsal 3–5 days before each exam, and use a 3-VM `kubeadm` lab or Killercoda for daily break-and-fix practice."

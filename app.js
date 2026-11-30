@@ -140,7 +140,7 @@ function studyTracker() {
         if (!q) {
           return true;
         }
-        const hay = `${lab.title} ${lab.domain} ${lab.cert} ${lab.scenario} ${lab.solution}`.toLowerCase();
+        const hay = `${lab.title} ${lab.domain} ${lab.cert} ${lab.scenario} ${lab.solution} ${lab.deepDive || ""}`.toLowerCase();
         return hay.includes(q);
       });
     },
